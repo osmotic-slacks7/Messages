@@ -177,6 +177,7 @@ class MainActivity : SimpleActivity() {
 
         binding.mainMenu.requireToolbar().setOnMenuItemClickListener { menuItem ->
             when (menuItem.itemId) {
+                R.id.bulk_sms -> launchBulkSms()
                 R.id.show_recycle_bin -> launchRecycleBin()
                 R.id.show_archived -> launchArchivedConversations()
                 R.id.settings -> launchSettings()
@@ -609,6 +610,11 @@ class MainActivity : SimpleActivity() {
                 (currAdapter as SearchResultsAdapter).updateItems(searchResults, searchedText)
             }
         }
+    }
+
+    private fun launchBulkSms() {
+        hideKeyboard()
+        startActivity(Intent(applicationContext, BulkSmsActivity::class.java))
     }
 
     private fun launchRecycleBin() {
