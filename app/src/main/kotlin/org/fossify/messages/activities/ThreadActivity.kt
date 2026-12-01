@@ -828,7 +828,12 @@ class ThreadActivity : SimpleActivity() {
         }
     }
 
-    private fun refreshVisibleThreadItems() {
+    private fun withoutPendingSwipeDelete(messages: List<Message>): List<Message> {
+        val swipedMessage = pendingSwipeDelete ?: return messages
+        return messages.filterNot { it.id == swipedMessage.id && it.isMMS == swipedMessage.isMMS }
+    }
+
+        private fun refreshVisibleThreadItems() {
         ensureBackgroundThread {
             val latestThreadItems = getThreadItems()
             runOnUiThread {
@@ -1423,10 +1428,7 @@ class ThreadActivity : SimpleActivity() {
             return emptyList()
         }
 
-        val swipedMessage = pendingSwipeDelete
-        val messageSnapshot = messages.toSortedMessages().filterNot {
-            swipedMessage != null && it.id == swipedMessage.id && it.isMMS == swipedMessage.isMMS
-        }
+        val messageSnapshot = withoutPendingSwipeDelete(messages.toSortedMessages())
         val items = ArrayList<ThreadItem>()
 
         val subscriptionIdToSimId = HashMap<Int, String>()
