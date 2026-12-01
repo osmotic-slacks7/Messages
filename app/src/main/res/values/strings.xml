@@ -100,6 +100,15 @@
     <string name="enable_delivery_reports">Enable delivery reports</string>
     <string name="use_simple_characters">Remove accents and diacritics at sending messages</string>
     <string name="send_on_enter">Send message on pressing Enter</string>
+    <string name="send_delay">Send delay</string>
+    <string name="send_delay_off">Off</string>
+    <string name="sending_message">Sending message…</string>
+    <string name="send_undo">Undo</string>
+    <string name="message_send_cancelled">Message not sent</string>
+    <plurals name="send_delay_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
     <string name="mms_file_size_limit">Resize sent MMS images</string>
     <string name="mms_file_size_limit_none">No limit</string>
     <string name="outgoing_messages">Outgoing messages</string>

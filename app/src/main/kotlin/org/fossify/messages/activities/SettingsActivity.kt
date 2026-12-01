@@ -108,6 +108,7 @@ class SettingsActivity : SimpleActivity() {
         setupShowCharacterCounter()
         setupUseSimpleCharacters()
         setupSendOnEnter()
+        setupSendDelay()
         setupEnableDeliveryReports()
         setupSendLongMessageAsMMS()
         setupGroupMessageAsMMS()
@@ -268,6 +269,28 @@ class SettingsActivity : SimpleActivity() {
         settingsSendOnEnterHolder.setOnClickListener {
             settingsSendOnEnter.toggle()
             config.sendOnEnter = settingsSendOnEnter.isChecked
+        }
+    }
+
+    private fun setupSendDelay() = binding.apply {
+        settingsSendDelay.text = getSendDelayText(config.sendDelaySeconds)
+        settingsSendDelayHolder.setOnClickListener {
+            val items = arrayListOf(0, 3, 5, 10).map { seconds ->
+                RadioItem(seconds, getSendDelayText(seconds))
+            }.toCollection(ArrayList())
+
+            RadioGroupDialog(this@SettingsActivity, items, config.sendDelaySeconds) {
+                config.sendDelaySeconds = it as Int
+                settingsSendDelay.text = getSendDelayText(config.sendDelaySeconds)
+            }
+        }
+    }
+
+    private fun getSendDelayText(seconds: Int): String {
+        return if (seconds <= 0) {
+            getString(R.string.send_delay_off)
+        } else {
+            resources.getQuantityString(R.plurals.send_delay_seconds, seconds, seconds)
         }
     }
 

@@ -11,6 +11,8 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.ContactsContract
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -48,6 +50,7 @@ import androidx.core.view.updateLayoutParams
 import androidx.documentfile.provider.DocumentFile
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.snackbar.Snackbar
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import org.fossify.commons.dialogs.ConfirmationDialog
@@ -225,6 +228,9 @@ class ThreadActivity : SimpleActivity() {
     private var isScheduledMessage: Boolean = false
     private var isGroupMessageConfirmationVisible = false
     private var messageToResend: Long? = null
+    private val sendDelayHandler = Handler(Looper.getMainLooper())
+    private var pendingSend: PendingSend? = null
+    private var pendingSendSnackbar: Snackbar? = null
     private var scheduledMessage: Message? = null
     private lateinit var scheduledDateTime: DateTime
 
@@ -321,6 +327,8 @@ class ThreadActivity : SimpleActivity() {
 
     override fun onStop() {
         super.onStop()
+        // don't silently drop a delayed message when the user leaves the screen
+        flushPendingSend()
         AudioPlayerManager.release()
         saveDraftMessage()
     }
@@ -337,6 +345,7 @@ class ThreadActivity : SimpleActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        flushPendingSend()
         bus?.unregister(this)
     }
 
@@ -1509,6 +1518,20 @@ class ThreadActivity : SimpleActivity() {
             }
         }
 
+        val adapter = getOrCreateAttachmentsAdapter()
+        binding.messageHolder.threadAttachmentsRecyclerview.beVisible()
+        val attachment = AttachmentSelection(
+            id = id,
+            uri = uri,
+            mimetype = mimeType,
+            filename = getFilenameFromUri(uri),
+            isPending = isImage && !isGif
+        )
+        adapter.addAttachment(attachment)
+        checkSendMessageAvailability()
+    }
+
+    private fun getOrCreateAttachmentsAdapter(): AttachmentsAdapter {
         var adapter = getAttachmentsAdapter()
         if (adapter == null) {
             adapter = AttachmentsAdapter(
@@ -1522,17 +1545,7 @@ class ThreadActivity : SimpleActivity() {
             )
             binding.messageHolder.threadAttachmentsRecyclerview.adapter = adapter
         }
-
-        binding.messageHolder.threadAttachmentsRecyclerview.beVisible()
-        val attachment = AttachmentSelection(
-            id = id,
-            uri = uri,
-            mimetype = mimeType,
-            filename = getFilenameFromUri(uri),
-            isPending = isImage && !isGif
-        )
-        adapter.addAttachment(attachment)
-        checkSendMessageAvailability()
+        return adapter
     }
 
     private fun saveAttachments(resultData: Intent) {
@@ -1675,9 +1688,120 @@ class ThreadActivity : SimpleActivity() {
         val addresses = participants.getAddresses()
         val attachments = buildMessageAttachments()
 
-        try {
+        val delaySeconds = config.sendDelaySeconds
+        if (delaySeconds > 0) {
+            queueDelayedSend(text, subscriptionId, addresses, attachments, delaySeconds)
+            return
+        }
+
+        if (performSend(text, subscriptionId, addresses, attachments, messageToResend)) {
+            clearCurrentMessage()
+        }
+    }
+
+    private fun queueDelayedSend(
+        text: String,
+        subscriptionId: Int,
+        addresses: List<String>,
+        attachments: ArrayList<Attachment>,
+        delaySeconds: Int
+    ) {
+        // only one message can be pending at a time, send the previous one right away
+        flushPendingSend()
+
+        val pending = PendingSend(
+            text = text,
+            subscriptionId = subscriptionId,
+            addresses = addresses,
+            attachments = attachments,
+            attachmentSelections = getAttachmentSelections().map { it.copy(isPending = false) },
+            messageToResend = messageToResend
+        )
+        pendingSend = pending
+        messageToResend = null
+        clearCurrentMessage()
+
+        sendDelayHandler.postDelayed(pending.runnable, delaySeconds * 1000L)
+        pendingSendSnackbar = Snackbar.make(
+            binding.threadCoordinator,
+            R.string.sending_message,
+            Snackbar.LENGTH_INDEFINITE
+        ).apply {
+            anchorView = binding.messageHolder.root
+            setAction(R.string.send_undo) { cancelPendingSend() }
+            show()
+        }
+    }
+
+    private fun flushPendingSend() {
+        val pending = pendingSend ?: return
+        sendDelayHandler.removeCallbacks(pending.runnable)
+        pendingSend = null
+        dismissPendingSendSnackbar()
+        performSend(
+            text = pending.text,
+            subscriptionId = pending.subscriptionId,
+            addresses = pending.addresses,
+            attachments = pending.attachments,
+            resendMessageId = pending.messageToResend
+        )
+    }
+
+    private fun cancelPendingSend() {
+        val pending = pendingSend ?: return
+        sendDelayHandler.removeCallbacks(pending.runnable)
+        pendingSend = null
+        pendingSendSnackbar = null
+
+        // put the message back into the composer so it can be edited or re-sent
+        binding.messageHolder.threadTypeMessage.apply {
+            val currentText = value
+            val restoredText = if (currentText.isEmpty()) {
+                pending.text
+            } else {
+                "${pending.text} $currentText"
+            }
+            setText(restoredText)
+            setSelection(restoredText.length)
+        }
+
+        if (pending.attachmentSelections.isNotEmpty()) {
+            val adapter = getOrCreateAttachmentsAdapter()
+            binding.messageHolder.threadAttachmentsRecyclerview.beVisible()
+            pending.attachmentSelections.forEach { adapter.addAttachment(it) }
+        }
+
+        messageToResend = pending.messageToResend
+        checkSendMessageAvailability()
+        toast(R.string.message_send_cancelled)
+    }
+
+    private fun dismissPendingSendSnackbar() {
+        pendingSendSnackbar?.dismiss()
+        pendingSendSnackbar = null
+    }
+
+    private inner class PendingSend(
+        val text: String,
+        val subscriptionId: Int,
+        val addresses: List<String>,
+        val attachments: ArrayList<Attachment>,
+        val attachmentSelections: List<AttachmentSelection>,
+        val messageToResend: Long?
+    ) {
+        val runnable = Runnable { flushPendingSend() }
+    }
+
+    private fun performSend(
+        text: String,
+        subscriptionId: Int,
+        addresses: List<String>,
+        attachments: ArrayList<Attachment>,
+        resendMessageId: Long?
+    ): Boolean {
+        return try {
             refreshedSinceSent = false
-            sendMessageCompat(text, addresses, subscriptionId, attachments, messageToResend)
+            sendMessageCompat(text, addresses, subscriptionId, attachments, resendMessageId)
             ensureBackgroundThread {
                 val existingMessages = messages.toSortedMessages()
                 val messages = getMessages(threadId, limit = maxOf(1, attachments.size))
@@ -1686,14 +1810,15 @@ class ThreadActivity : SimpleActivity() {
                     insertOrUpdateMessage(message)
                 }
             }
-            clearCurrentMessage()
-
+            true
         } catch (e: Exception) {
             showErrorToast(e)
+            false
         } catch (e: Error) {
             showErrorToast(
                 e.localizedMessage ?: getString(org.fossify.commons.R.string.unknown_error_occurred)
             )
+            false
         }
     }
 

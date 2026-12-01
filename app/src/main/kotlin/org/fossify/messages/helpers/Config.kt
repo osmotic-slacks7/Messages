@@ -30,6 +30,10 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getBoolean(SEND_ON_ENTER, false)
         set(sendOnEnter) = prefs.edit().putBoolean(SEND_ON_ENTER, sendOnEnter).apply()
 
+    var sendDelaySeconds: Int
+        get() = prefs.getInt(SEND_DELAY_SECONDS, 0)
+        set(sendDelaySeconds) = prefs.edit().putInt(SEND_DELAY_SECONDS, sendDelaySeconds).apply()
+
     var enableDeliveryReports: Boolean
         get() = prefs.getBoolean(ENABLE_DELIVERY_REPORTS, false)
         set(enableDeliveryReports) = prefs.edit()
