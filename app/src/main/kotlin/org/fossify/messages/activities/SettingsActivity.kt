@@ -45,6 +45,10 @@ import org.fossify.messages.helpers.FILE_SIZE_NONE
 import org.fossify.messages.helpers.LOCK_SCREEN_NOTHING
 import org.fossify.messages.helpers.LOCK_SCREEN_SENDER
 import org.fossify.messages.helpers.LOCK_SCREEN_SENDER_MESSAGE
+import org.fossify.messages.helpers.SEND_DELAY_LONG
+import org.fossify.messages.helpers.SEND_DELAY_MEDIUM
+import org.fossify.messages.helpers.SEND_DELAY_OFF
+import org.fossify.messages.helpers.SEND_DELAY_SHORT
 import org.fossify.messages.helpers.MessagesImporter
 import org.fossify.messages.helpers.refreshConversations
 import java.util.Locale
@@ -275,7 +279,8 @@ class SettingsActivity : SimpleActivity() {
     private fun setupSendDelay() = binding.apply {
         settingsSendDelay.text = getSendDelayText(config.sendDelaySeconds)
         settingsSendDelayHolder.setOnClickListener {
-            val items = arrayListOf(0, 3, 5, 10).map { seconds ->
+            val delays = arrayListOf(SEND_DELAY_OFF, SEND_DELAY_SHORT, SEND_DELAY_MEDIUM, SEND_DELAY_LONG)
+            val items = delays.map { seconds ->
                 RadioItem(seconds, getSendDelayText(seconds))
             }.toCollection(ArrayList())
 
