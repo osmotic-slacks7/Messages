@@ -68,6 +68,9 @@
     <string name="archive_emptied_successfully">The archive has been emptied successfully</string>
     <string name="empty_archive_confirmation">Are you sure you want to empty the archive? All archived conversations will be permanently lost.</string>
     <string name="keep_conversations_archived">Keep conversations archived</string>
+    <string name="swipe_to_delete_messages">Swipe a message to delete it</string>
+    <string name="message_deleted">Message deleted</string>
+    <string name="message_moved_to_recycle_bin">Message moved to the recycle bin</string>
     <!-- Recycle bin -->
     <string name="restore">Restore</string>
     <string name="restore_all_messages">Restore all messages</string>
