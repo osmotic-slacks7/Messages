@@ -81,13 +81,13 @@ object MessageReactions {
     private fun parseTapback(text: String): ParsedReaction? {
         val match = ADD_REGEX.matchEntire(text) ?: return null
         val verb = ADD_VERBS.entries.first { it.key.equals(match.groupValues[1], ignoreCase = true) }
-        return ParsedReaction(verb.value, false, quotedOrNull(match.groupValues[2]))
+        return ParsedReaction(verb.value, false, match.groupValues[2].ifEmpty { null })
     }
 
     private fun parseCustomEmoji(text: String): ParsedReaction? {
         val match = REACTED_REGEX.matchEntire(text) ?: return null
         val emoji = match.groupValues[1].takeIf { isEmojiToken(it) } ?: return null
-        return ParsedReaction(emoji, false, quotedOrNull(match.groupValues[2]))
+        return ParsedReaction(emoji, false, match.groupValues[2].ifEmpty { null })
     }
 
     private fun parseRemoval(text: String): ParsedReaction? {
@@ -96,7 +96,7 @@ object MessageReactions {
         val emoji = REMOVE_NOUNS.entries.firstOrNull { it.key.equals(what, ignoreCase = true) }?.value
             ?: what.takeIf { isEmojiToken(it) }
             ?: return null
-        return ParsedReaction(emoji, true, quotedOrNull(match.groupValues[2]))
+        return ParsedReaction(emoji, true, match.groupValues[2].ifEmpty { null })
     }
 
     /** Builds the text sent for a reaction, in the format iPhones and Google Messages understand. */
@@ -190,8 +190,6 @@ object MessageReactions {
                 ?: truncatedPrefix?.let { prefix -> candidates.firstOrNull { normalize(it.body).startsWith(prefix) } }
         }
     }
-
-    private fun quotedOrNull(value: String) = value.takeIf { it.isNotEmpty() }
 
     private fun normalize(text: String): String {
         return text
