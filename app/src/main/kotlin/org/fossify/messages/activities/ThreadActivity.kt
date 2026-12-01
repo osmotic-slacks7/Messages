@@ -29,6 +29,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MenuItem
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
@@ -176,6 +178,8 @@ import org.fossify.messages.helpers.THREAD_ID
 import org.fossify.messages.helpers.THREAD_NUMBER
 import org.fossify.messages.helpers.THREAD_TEXT
 import org.fossify.messages.helpers.THREAD_TITLE
+import org.fossify.messages.helpers.THREAD_ZOOM_MAX
+import org.fossify.messages.helpers.THREAD_ZOOM_MIN
 import org.fossify.messages.helpers.generateRandomId
 import org.fossify.messages.helpers.refreshConversations
 import org.fossify.messages.helpers.refreshMessages
@@ -221,6 +225,7 @@ class ThreadActivity : SimpleActivity() {
     private var isJumpingToMessage = false
     private var isRecycleBin = false
     private var isLaunchedFromShortcut = false
+    private var threadZoomScale = 1f
 
     private var isScheduledMessage: Boolean = false
     private var isGroupMessageConfirmationVisible = false
@@ -273,6 +278,7 @@ class ThreadActivity : SimpleActivity() {
         setupAttachmentPickerView()
         hideAttachmentPicker()
         maybeSetupRecycleBinView()
+        setupPinchToZoom()
     }
 
     override fun onResume() {
@@ -668,6 +674,43 @@ class ThreadActivity : SimpleActivity() {
         if (position >= 0) {
             binding.threadMessagesList.smoothScrollToPosition(position)
         }
+    }
+
+    /**
+     * Pinch with two fingers on the conversation to make message text bigger or smaller.
+     * The chosen size is remembered across conversations and app restarts.
+     */
+    private fun setupPinchToZoom() {
+        threadZoomScale = config.threadZoomScale
+        val scaleDetector = ScaleGestureDetector(
+            this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    val newScale = (threadZoomScale * detector.scaleFactor)
+                        .coerceIn(THREAD_ZOOM_MIN, THREAD_ZOOM_MAX)
+                    threadZoomScale = newScale
+                    (binding.threadMessagesList.adapter as? ThreadAdapter)?.setZoomScale(newScale)
+                    return true
+                }
+
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    config.threadZoomScale = threadZoomScale
+                }
+            }
+        )
+
+        binding.threadMessagesList.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                scaleDetector.onTouchEvent(e)
+                // take over the gesture once a second finger is down, so the list doesn't scroll
+                // and long-press selection doesn't trigger while pinching
+                return scaleDetector.isInProgress || e.pointerCount > 1
+            }
+
+            override fun onTouchEvent(rv: RecyclerView, e: MotionEvent) {
+                scaleDetector.onTouchEvent(e)
+            }
+        })
     }
 
     private fun setupScrollListener() {
