@@ -1346,8 +1346,9 @@ class ThreadActivity : SimpleActivity() {
                     REACTOR_ME
                 },
                 hasAttachment = message.attachment?.attachments?.isNotEmpty() == true,
-                canBeReaction = !message.isScheduled && message.attachment?.attachments.isNullOrEmpty() &&
-                    (message.type == Telephony.Sms.MESSAGE_TYPE_INBOX || message.type == Telephony.Sms.MESSAGE_TYPE_SENT)
+                canBeReaction = !message.isScheduled &&
+                    message.attachment?.attachments.isNullOrEmpty() &&
+                    message.type in REACTION_MESSAGE_TYPES
             )
         }
 
@@ -2285,6 +2286,12 @@ class ThreadActivity : SimpleActivity() {
         private const val TYPE_DELETE = 16
         private const val MIN_DATE_TIME_DIFF_SECS = 300
         private const val REACTOR_ME = "me"
+
+        // only delivered or sent texts are folded into reactions, failed or pending ones stay visible
+        private val REACTION_MESSAGE_TYPES = setOf(
+            Telephony.Sms.MESSAGE_TYPE_INBOX,
+            Telephony.Sms.MESSAGE_TYPE_SENT
+        )
         private const val SCROLL_TO_BOTTOM_FAB_LIMIT = 20
         private const val PREFETCH_THRESHOLD = 45
     }

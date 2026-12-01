@@ -44,6 +44,10 @@ object MessageReactions {
         "an audio message", "a sticker", "a contact", "a file",
     )
 
+    private const val MIN_REACTION_LENGTH = 8
+    private const val MIN_TRUNCATED_PREFIX_LENGTH = 3
+    private const val ASCII_ELLIPSIS = "..."
+
     private const val QUOTE_OPEN = "[“\"]"
     private const val QUOTE_CLOSE = "[”\"]"
     private val TARGET = "(?:$QUOTE_OPEN(.+)$QUOTE_CLOSE|(${MEDIA_TARGETS.joinToString("|") { Regex.escape(it) }}))"
@@ -70,28 +74,29 @@ object MessageReactions {
 
     fun parse(body: String): ParsedReaction? {
         val text = body.trim()
-        if (text.length < 8) return null
+        if (text.length < MIN_REACTION_LENGTH) return null
+        return parseTapback(text) ?: parseCustomEmoji(text) ?: parseRemoval(text)
+    }
 
-        ADD_REGEX.matchEntire(text)?.let { match ->
-            val verb = ADD_VERBS.entries.first { it.key.equals(match.groupValues[1], ignoreCase = true) }
-            return ParsedReaction(verb.value, false, quotedOrNull(match.groupValues[2]))
-        }
+    private fun parseTapback(text: String): ParsedReaction? {
+        val match = ADD_REGEX.matchEntire(text) ?: return null
+        val verb = ADD_VERBS.entries.first { it.key.equals(match.groupValues[1], ignoreCase = true) }
+        return ParsedReaction(verb.value, false, quotedOrNull(match.groupValues[2]))
+    }
 
-        REACTED_REGEX.matchEntire(text)?.let { match ->
-            val emoji = match.groupValues[1]
-            if (!isEmojiToken(emoji)) return null
-            return ParsedReaction(emoji, false, quotedOrNull(match.groupValues[2]))
-        }
+    private fun parseCustomEmoji(text: String): ParsedReaction? {
+        val match = REACTED_REGEX.matchEntire(text) ?: return null
+        val emoji = match.groupValues[1].takeIf { isEmojiToken(it) } ?: return null
+        return ParsedReaction(emoji, false, quotedOrNull(match.groupValues[2]))
+    }
 
-        REMOVE_REGEX.matchEntire(text)?.let { match ->
-            val what = match.groupValues[1]
-            val emoji = REMOVE_NOUNS.entries.firstOrNull { it.key.equals(what, ignoreCase = true) }?.value
-                ?: what.takeIf { isEmojiToken(it) }
-                ?: return null
-            return ParsedReaction(emoji, true, quotedOrNull(match.groupValues[2]))
-        }
-
-        return null
+    private fun parseRemoval(text: String): ParsedReaction? {
+        val match = REMOVE_REGEX.matchEntire(text) ?: return null
+        val what = match.groupValues[1]
+        val emoji = REMOVE_NOUNS.entries.firstOrNull { it.key.equals(what, ignoreCase = true) }?.value
+            ?: what.takeIf { isEmojiToken(it) }
+            ?: return null
+        return ParsedReaction(emoji, true, quotedOrNull(match.groupValues[2]))
     }
 
     /** Builds the text sent for a reaction, in the format iPhones and Google Messages understand. */
@@ -172,19 +177,18 @@ object MessageReactions {
         }
 
         val wanted = normalize(targetText)
-        if (wanted.isEmpty()) return null
-        candidates.firstOrNull { normalize(it.body) == wanted }?.let { return it }
-
         // iPhones shorten long messages, e.g. Liked “This is a really long mess…”
         val truncatedPrefix = when {
             wanted.endsWith("…") -> wanted.dropLast(1).trimEnd()
-            wanted.endsWith("...") -> wanted.dropLast(3).trimEnd()
+            wanted.endsWith("...") -> wanted.dropLast(ASCII_ELLIPSIS.length).trimEnd()
             else -> null
+        }?.takeIf { it.length >= MIN_TRUNCATED_PREFIX_LENGTH }
+
+        return when {
+            wanted.isEmpty() -> null
+            else -> candidates.firstOrNull { normalize(it.body) == wanted }
+                ?: truncatedPrefix?.let { prefix -> candidates.firstOrNull { normalize(it.body).startsWith(prefix) } }
         }
-        if (truncatedPrefix != null && truncatedPrefix.length >= 3) {
-            return candidates.firstOrNull { normalize(it.body).startsWith(truncatedPrefix) }
-        }
-        return null
     }
 
     private fun quotedOrNull(value: String) = value.takeIf { it.isNotEmpty() }

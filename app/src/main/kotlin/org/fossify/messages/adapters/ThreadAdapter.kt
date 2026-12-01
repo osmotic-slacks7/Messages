@@ -449,7 +449,8 @@ class ThreadAdapter(
             background = GradientDrawable().apply {
                 cornerRadius = resources.getDimension(org.fossify.commons.R.dimen.big_margin)
                 setColor(activity.getProperBackgroundColor())
-                setStroke(resources.displayMetrics.density.toInt().coerceAtLeast(1), textColor.adjustAlpha(REACTION_BORDER_ALPHA))
+                val strokeWidth = resources.displayMetrics.density.toInt().coerceAtLeast(1)
+                setStroke(strokeWidth, textColor.adjustAlpha(REACTION_BORDER_ALPHA))
             }
 
             // sit under the text bubble, or under the attachments if there is no text

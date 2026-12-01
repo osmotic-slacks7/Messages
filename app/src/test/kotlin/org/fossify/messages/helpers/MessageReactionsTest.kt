@@ -7,7 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MessageReactionsTest {
-    private fun item(k: Long, body: String, who: String = "bob", att: Boolean = false, can: Boolean = true) = Item(k, body, who, att, can)
+    private fun item(k: Long, body: String, who: String = "bob", att: Boolean = false, can: Boolean = true) =
+        Item(k, body, who, att, can)
 
     @Test
     fun parse() {
@@ -47,7 +48,10 @@ class MessageReactionsTest {
     @Test
     fun replaceAndRemove() {
         val r = R.resolve(listOf(
-            item(1, "hi", who = "me"), item(2, "Liked “hi”"), item(3, "Loved “hi”"), item(4, "Liked “hi”", who = "carol"),
+            item(1, "hi", who = "me"),
+            item(2, "Liked “hi”"),
+            item(3, "Loved “hi”"),
+            item(4, "Liked “hi”", who = "carol"),
             item(10, "yo", who = "me"), item(11, "Liked “yo”"), item(12, "Removed a like from “yo”"),
         ))
         assertEquals(listOf(R.Reaction("❤️", "bob"), R.Reaction("👍", "carol")), r.reactions[1])
@@ -63,7 +67,8 @@ class MessageReactionsTest {
 
     @Test
     fun counts() {
-        assertEquals("👍2 😂", R.formatForDisplay(listOf(R.Reaction("👍","a"), R.Reaction("😂","b"), R.Reaction("👍","c"))))
+        val reactions = listOf(R.Reaction("👍", "a"), R.Reaction("😂", "b"), R.Reaction("👍", "c"))
+        assertEquals("👍2 😂", R.formatForDisplay(reactions))
     }
 
     @Test
