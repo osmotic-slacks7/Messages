@@ -7,10 +7,9 @@ import android.view.WindowManager
 import android.widget.Toast
 import com.google.gson.Gson
 import com.reddit.indicatorfastscroll.FastScrollItemIndicator
+import org.fossify.commons.dialogs.RadioGroupDialog
 import org.fossify.commons.extensions.applyColorFilter
 import org.fossify.commons.extensions.areSystemAnimationsEnabled
-import org.fossify.commons.extensions.beGone
-import org.fossify.commons.extensions.beVisible
 import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.getColorStateList
 import org.fossify.commons.extensions.getContrastColor
@@ -32,13 +31,13 @@ import org.fossify.commons.helpers.NavigationIcon
 import org.fossify.commons.helpers.PERMISSION_READ_CONTACTS
 import org.fossify.commons.helpers.SimpleContactsHelper
 import org.fossify.commons.helpers.ensureBackgroundThread
+import org.fossify.commons.models.RadioItem
 import org.fossify.commons.models.SimpleContact
 import org.fossify.messages.R
 import org.fossify.messages.adapters.ContactsAdapter
 import org.fossify.messages.databinding.ActivityNewConversationBinding
-import org.fossify.messages.databinding.ItemSuggestedContactBinding
-import org.fossify.messages.extensions.getSuggestedContacts
 import org.fossify.messages.extensions.getThreadId
+import org.fossify.messages.helpers.ContactGroupsHelper
 import org.fossify.messages.helpers.SmsIntentParser
 import org.fossify.messages.helpers.THREAD_ATTACHMENT_URI
 import org.fossify.messages.helpers.THREAD_ATTACHMENT_URIS
@@ -82,7 +81,7 @@ class NewConversationActivity : SimpleActivity() {
         setupTopAppBar(binding.newConversationAppbar, NavigationIcon.Arrow)
         binding.noContactsPlaceholder2.setTextColor(getProperPrimaryColor())
         binding.noContactsPlaceholder2.underlineText()
-        binding.suggestionsLabel.setTextColor(getProperPrimaryColor())
+        binding.newConversationGroupsIcon.applyColorFilter(getProperTextColor())
     }
 
     private fun initContacts() {
@@ -119,6 +118,14 @@ class NewConversationActivity : SimpleActivity() {
             launchThreadActivity(number, number)
         }
 
+        binding.newConversationGroups.setOnClickListener {
+            handlePermission(PERMISSION_READ_CONTACTS) { granted ->
+                if (granted) {
+                    showContactGroupsPicker()
+                }
+            }
+        }
+
         binding.noContactsPlaceholder2.setOnClickListener {
             handlePermission(PERMISSION_READ_CONTACTS) {
                 if (it) {
@@ -152,7 +159,7 @@ class NewConversationActivity : SimpleActivity() {
     }
 
     private fun fetchContacts() {
-        fillSuggestedContacts {
+        fetchPrivateContacts {
             SimpleContactsHelper(this).getAvailableContacts(false) {
                 allContacts = it
 
@@ -210,43 +217,55 @@ class NewConversationActivity : SimpleActivity() {
         setupLetterFastscroller(contacts)
     }
 
-    private fun fillSuggestedContacts(callback: () -> Unit) {
+    private fun fetchPrivateContacts(callback: () -> Unit) {
         val privateCursor = getMyContactsCursor(false, true)
         ensureBackgroundThread {
             privateContacts = MyContactsContentProvider.getSimpleContacts(this, privateCursor)
-            val suggestions = getSuggestedContacts(privateContacts)
             runOnUiThread {
-                binding.suggestionsHolder.removeAllViews()
-                if (suggestions.isEmpty()) {
-                    binding.suggestionsLabel.beGone()
-                    binding.suggestionsScrollview.beGone()
-                } else {
-                    binding.suggestionsLabel.beVisible()
-                    binding.suggestionsScrollview.beVisible()
-                    suggestions.forEach {
-                        val contact = it
-                        ItemSuggestedContactBinding.inflate(layoutInflater).apply {
-                            suggestedContactName.text = contact.name
-                            suggestedContactName.setTextColor(getProperTextColor())
+                callback()
+            }
+        }
+    }
 
-                            if (!isDestroyed) {
-                                SimpleContactsHelper(this@NewConversationActivity).loadContactImage(
-                                    contact.photoUri,
-                                    suggestedContactImage,
-                                    contact.name
-                                )
-                                binding.suggestionsHolder.addView(root)
-                                root.setOnClickListener {
-                                    launchThreadActivity(
-                                        contact.phoneNumbers.first().normalizedNumber,
-                                        contact.name
-                                    )
-                                }
-                            }
-                        }
+    private fun showContactGroupsPicker() {
+        hideKeyboard()
+        ensureBackgroundThread {
+            val groups = ContactGroupsHelper(this).getContactGroups()
+            runOnUiThread {
+                if (isDestroyed || isFinishing) {
+                    return@runOnUiThread
+                }
+
+                if (groups.isEmpty()) {
+                    toast(R.string.no_contact_groups, length = Toast.LENGTH_LONG)
+                    return@runOnUiThread
+                }
+
+                val items = ArrayList(
+                    groups.mapIndexed { index, group ->
+                        RadioItem(
+                            index,
+                            getString(R.string.contact_group_with_count, group.title, group.members.size)
+                        )
+                    }
+                )
+
+                RadioGroupDialog(
+                    activity = this,
+                    items = items,
+                    titleId = R.string.pick_contact_group
+                ) { selected ->
+                    val group = groups[selected as Int]
+                    if (group.members.size == 1) {
+                        val member = group.members.first()
+                        launchThreadActivity(member.number, member.name)
+                    } else {
+                        launchThreadActivity(
+                            phoneNumber = group.members.joinToString(";") { it.number },
+                            name = group.title
+                        )
                     }
                 }
-                callback()
             }
         }
     }

@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- New conversation: replaced the "Suggestions" row with a Groups button that starts a conversation with every member of a contact group
 
 ## [1.10.3] - 2026-11-09
 ### Changed
