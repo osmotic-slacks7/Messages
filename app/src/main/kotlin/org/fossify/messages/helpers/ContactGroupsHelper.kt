@@ -1,11 +1,14 @@
 package org.fossify.messages.helpers
 
 import android.content.Context
-import android.util.Log
+import android.database.Cursor
 import android.provider.ContactsContract.CommonDataKinds.GroupMembership
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.Groups
+import org.fossify.commons.extensions.getIntValue
+import org.fossify.commons.extensions.getLongValue
+import org.fossify.commons.extensions.queryCursor
 
 /**
  * A contact group from the phone's address book (e.g. "Family"), with one number per member.
@@ -19,9 +22,14 @@ data class ContactGroup(
 }
 
 class ContactGroupsHelper(private val context: Context) {
-    companion object {
-        private const val TAG = "ContactGroupsHelper"
+    private companion object {
+        const val RANK_SUPER_PRIMARY = 0
+        const val RANK_PRIMARY = 1
+        const val RANK_MOBILE = 2
+        const val RANK_OTHER = 3
     }
+
+    private data class Candidate(val member: ContactGroup.Member, val rank: Int)
 
     /** Returns the groups that have at least one member with a phone number, sorted by title. */
     fun getContactGroups(): List<ContactGroup> {
@@ -42,20 +50,11 @@ class ContactGroupsHelper(private val context: Context) {
     private fun getGroupTitles(): Map<Long, String> {
         val titles = HashMap<Long, String>()
         val projection = arrayOf(Groups._ID, Groups.TITLE)
-        val selection = "${Groups.DELETED} = 0"
-        try {
-            context.contentResolver.query(Groups.CONTENT_URI, projection, selection, null, null)?.use { cursor ->
-                val idIndex = cursor.getColumnIndexOrThrow(Groups._ID)
-                val titleIndex = cursor.getColumnIndexOrThrow(Groups.TITLE)
-                while (cursor.moveToNext()) {
-                    val title = cursor.getString(titleIndex)?.trim().orEmpty()
-                    if (title.isNotEmpty()) {
-                        titles[cursor.getLong(idIndex)] = title
-                    }
-                }
+        context.queryCursor(Groups.CONTENT_URI, projection, "${Groups.DELETED} = 0") { cursor ->
+            val title = cursor.getStringOrNull(Groups.TITLE)?.trim().orEmpty()
+            if (title.isNotEmpty()) {
+                titles[cursor.getLongValue(Groups._ID)] = title
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to read contact groups", e)
         }
         return titles
     }
@@ -65,17 +64,11 @@ class ContactGroupsHelper(private val context: Context) {
         val projection = arrayOf(Data.CONTACT_ID, GroupMembership.GROUP_ROW_ID)
         val selection = "${Data.MIMETYPE} = ?"
         val selectionArgs = arrayOf(GroupMembership.CONTENT_ITEM_TYPE)
-        try {
-            context.contentResolver.query(Data.CONTENT_URI, projection, selection, selectionArgs, null)?.use { cursor ->
-                val contactIndex = cursor.getColumnIndexOrThrow(Data.CONTACT_ID)
-                val groupIndex = cursor.getColumnIndexOrThrow(GroupMembership.GROUP_ROW_ID)
-                while (cursor.moveToNext()) {
-                    val title = groupTitles[cursor.getLong(groupIndex)] ?: continue
-                    result.getOrPut(title) { HashSet() }.add(cursor.getLong(contactIndex))
-                }
+        context.queryCursor(Data.CONTENT_URI, projection, selection, selectionArgs) { cursor ->
+            val title = groupTitles[cursor.getLongValue(GroupMembership.GROUP_ROW_ID)]
+            if (title != null) {
+                result.getOrPut(title) { HashSet() }.add(cursor.getLongValue(Data.CONTACT_ID))
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to read contact groups", e)
         }
         return result
     }
@@ -83,8 +76,6 @@ class ContactGroupsHelper(private val context: Context) {
     /** Picks one number per contact: the default number, else a mobile number, else the first one. */
     private fun getBestNumbers(contactIds: Set<Long>): Map<Long, ContactGroup.Member> {
         if (contactIds.isEmpty()) return emptyMap()
-
-        data class Candidate(val name: String, val number: String, val rank: Int)
 
         val best = HashMap<Long, Candidate>()
         val projection = arrayOf(
@@ -96,38 +87,34 @@ class ContactGroupsHelper(private val context: Context) {
             Phone.IS_SUPER_PRIMARY,
             Phone.IS_PRIMARY,
         )
-        try {
-            context.contentResolver.query(Phone.CONTENT_URI, projection, null, null, null)?.use { cursor ->
-                val contactIndex = cursor.getColumnIndexOrThrow(Phone.CONTACT_ID)
-                val nameIndex = cursor.getColumnIndexOrThrow(Phone.DISPLAY_NAME)
-                val numberIndex = cursor.getColumnIndexOrThrow(Phone.NUMBER)
-                val normalizedIndex = cursor.getColumnIndexOrThrow(Phone.NORMALIZED_NUMBER)
-                val typeIndex = cursor.getColumnIndexOrThrow(Phone.TYPE)
-                val superPrimaryIndex = cursor.getColumnIndexOrThrow(Phone.IS_SUPER_PRIMARY)
-                val primaryIndex = cursor.getColumnIndexOrThrow(Phone.IS_PRIMARY)
-                while (cursor.moveToNext()) {
-                    val contactId = cursor.getLong(contactIndex)
-                    if (contactId !in contactIds) continue
-
-                    val number = cursor.getString(normalizedIndex)?.takeIf { it.isNotBlank() }
-                        ?: cursor.getString(numberIndex)?.takeIf { it.isNotBlank() }
-                        ?: continue
-                    val rank = when {
-                        cursor.getInt(superPrimaryIndex) != 0 -> 0
-                        cursor.getInt(primaryIndex) != 0 -> 1
-                        cursor.getInt(typeIndex) == Phone.TYPE_MOBILE -> 2
-                        else -> 3
-                    }
-                    val current = best[contactId]
-                    if (current == null || rank < current.rank) {
-                        val name = cursor.getString(nameIndex)?.takeIf { it.isNotBlank() } ?: number
-                        best[contactId] = Candidate(name, number, rank)
-                    }
-                }
+        context.queryCursor(Phone.CONTENT_URI, projection) { cursor ->
+            val contactId = cursor.getLongValue(Phone.CONTACT_ID)
+            val candidate = if (contactId in contactIds) readCandidate(cursor) else null
+            val current = best[contactId]
+            if (candidate != null && (current == null || candidate.rank < current.rank)) {
+                best[contactId] = candidate
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to read contact groups", e)
         }
-        return best.mapValues { ContactGroup.Member(it.value.name, it.value.number) }
+        return best.mapValues { it.value.member }
     }
+
+    private fun readCandidate(cursor: Cursor): Candidate? {
+        val number = cursor.getStringOrNull(Phone.NORMALIZED_NUMBER)?.takeIf { it.isNotBlank() }
+            ?: cursor.getStringOrNull(Phone.NUMBER)?.takeIf { it.isNotBlank() }
+            ?: return null
+        val name = cursor.getStringOrNull(Phone.DISPLAY_NAME)?.takeIf { it.isNotBlank() } ?: number
+        return Candidate(ContactGroup.Member(name, number), rankOf(cursor))
+    }
+
+    private fun rankOf(cursor: Cursor): Int = when {
+        cursor.getIntValue(Phone.IS_SUPER_PRIMARY) != 0 -> RANK_SUPER_PRIMARY
+        cursor.getIntValue(Phone.IS_PRIMARY) != 0 -> RANK_PRIMARY
+        cursor.getIntValue(Phone.TYPE) == Phone.TYPE_MOBILE -> RANK_MOBILE
+        else -> RANK_OTHER
+    }
+}
+
+private fun Cursor.getStringOrNull(column: String): String? {
+    val index = getColumnIndex(column)
+    return if (index == -1 || isNull(index)) null else getString(index)
 }
