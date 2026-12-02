@@ -6,7 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- Swipe a message left or right to delete it, with an undo option (can be turned off in settings)
+- Swipe a message or a conversation left or right to delete it, with an undo option (can be turned off in settings)
 
 ## [1.10.3] - 2026-11-09
 ### Changed
