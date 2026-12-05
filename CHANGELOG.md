@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- Bulk SMS: send one message individually to up to 50 recipients, with throttling and per-recipient status
 - Swipe a message or a conversation left or right to delete it, with an undo option (can be turned off in settings)
 - Reaction texts like `Liked “…”` are now shown as an emoji on the message they refer to
 - Added a React option for sending reactions to a message

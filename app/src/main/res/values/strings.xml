@@ -176,6 +176,29 @@
     <string name="invalid_short_code_desc">You can only reply to short codes with numbers like \"503501\" but not to codes containing letters and numbers like \"AB-CD0\".</string>
     <string name="attachment_sized_exceeds_max_limit">Attachment size exceeds max MMS limit</string>
     <string name="couldnt_download_mms">Couldn\'t download MMS</string>
+    <!-- Bulk SMS -->
+    <string name="bulk_sms">Bulk SMS</string>
+    <string name="bulk_sms_search_hint">Search contacts or type a number</string>
+    <string name="bulk_sms_add_number">Add number</string>
+    <string name="bulk_sms_no_contacts">No matching contacts. Type a number and tap the tick to add it.</string>
+    <string name="bulk_sms_selected_count">%1$d of %2$d recipients selected</string>
+    <string name="bulk_sms_limit_reached">You can send to at most %d recipients at once</string>
+    <string name="bulk_sms_send">Send individually</string>
+    <plurals name="bulk_sms_confirmation">
+        <item quantity="one">Send this message as a separate SMS to %1$d recipient? It takes about %2$d min.</item>
+        <item quantity="other">Send this message as a separate SMS to each of %1$d recipients? Messages go out one at a time and it takes about %2$d min. Keep the app open until it finishes.</item>
+    </plurals>
+    <string name="bulk_sms_already_running">A bulk send is already in progress</string>
+    <string name="bulk_sms_progress_running">Sending: %1$d of %2$d done, %3$d failed</string>
+    <string name="bulk_sms_progress_finished">Sent %1$d of %2$d. Failed: %3$d. Not confirmed or cancelled: %4$d.</string>
+    <string name="bulk_sms_retry_failed">Retry failed</string>
+    <string name="bulk_sms_done">Done</string>
+    <string name="bulk_sms_status_queued">Queued</string>
+    <string name="bulk_sms_status_sending">Sending…</string>
+    <string name="bulk_sms_status_sent">Sent</string>
+    <string name="bulk_sms_status_failed">Failed</string>
+    <string name="bulk_sms_status_unconfirmed">Not confirmed</string>
+    <string name="bulk_sms_status_cancelled">Cancelled</string>
     <!-- FAQ -->
     <string name="faq_1_title">Why does the app require access to the internet?</string>
     <string name="faq_1_text">Sadly it is needed for sending MMS attachments. Not being able to send MMS would be a really huge disadvantage compared to other apps, so we decided to go this way.
