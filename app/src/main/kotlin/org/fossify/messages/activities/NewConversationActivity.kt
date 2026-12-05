@@ -39,6 +39,7 @@ import org.fossify.messages.databinding.ActivityNewConversationBinding
 import org.fossify.messages.databinding.ItemSuggestedContactBinding
 import org.fossify.messages.extensions.getSuggestedContacts
 import org.fossify.messages.extensions.getThreadId
+import org.fossify.messages.helpers.ContactSourcesHelper
 import org.fossify.messages.helpers.SmsIntentParser
 import org.fossify.messages.helpers.THREAD_ATTACHMENT_URI
 import org.fossify.messages.helpers.THREAD_ATTACHMENT_URIS
@@ -154,7 +155,7 @@ class NewConversationActivity : SimpleActivity() {
     private fun fetchContacts() {
         fillSuggestedContacts {
             SimpleContactsHelper(this).getAvailableContacts(false) {
-                allContacts = it
+                allContacts = ContactSourcesHelper(this).filterDeviceContacts(it)
 
                 if (privateContacts.isNotEmpty()) {
                     allContacts.addAll(privateContacts)
@@ -213,7 +214,9 @@ class NewConversationActivity : SimpleActivity() {
     private fun fillSuggestedContacts(callback: () -> Unit) {
         val privateCursor = getMyContactsCursor(false, true)
         ensureBackgroundThread {
-            privateContacts = MyContactsContentProvider.getSimpleContacts(this, privateCursor)
+            privateContacts = ContactSourcesHelper(this).filterPrivateContacts(
+                MyContactsContentProvider.getSimpleContacts(this, privateCursor)
+            )
             val suggestions = getSuggestedContacts(privateContacts)
             runOnUiThread {
                 binding.suggestionsHolder.removeAllViews()
