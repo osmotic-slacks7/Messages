@@ -34,6 +34,7 @@ import org.fossify.messages.extensions.removeDiacriticsIfNeeded
 import org.fossify.messages.helpers.BulkSmsRecipient
 import org.fossify.messages.helpers.BulkSmsSender
 import org.fossify.messages.helpers.BulkSmsStatus
+import org.fossify.messages.helpers.ContactSourcesHelper
 import org.fossify.messages.messaging.isShortCodeWithLetters
 import kotlin.math.ceil
 
@@ -147,9 +148,12 @@ class BulkSmsActivity : SimpleActivity(), BulkSmsSender.Listener {
     private fun fetchContacts() {
         val privateCursor = getMyContactsCursor(favoritesOnly = false, withPhoneNumbersOnly = true)
         ensureBackgroundThread {
-            val privateContacts = MyContactsContentProvider.getSimpleContacts(this, privateCursor)
+            val sourcesHelper = ContactSourcesHelper(this)
+            val privateContacts = sourcesHelper.filterPrivateContacts(
+                MyContactsContentProvider.getSimpleContacts(this, privateCursor)
+            )
             SimpleContactsHelper(this).getAvailableContacts(false) { contacts ->
-                val all = ArrayList<SimpleContact>(contacts)
+                val all = sourcesHelper.filterDeviceContacts(contacts)
                 all.addAll(privateContacts)
                 all.sort()
 
