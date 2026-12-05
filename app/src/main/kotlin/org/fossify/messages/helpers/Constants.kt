@@ -47,6 +47,9 @@ const val IS_RECYCLE_BIN = "is_recycle_bin"
 const val IS_ARCHIVE_AVAILABLE = "is_archive_available"
 const val CUSTOM_NOTIFICATIONS = "custom_notifications"
 const val IS_LAUNCHED_FROM_SHORTCUT = "is_launched_from_shortcut"
+const val THREAD_ZOOM_SCALE = "thread_zoom_scale"
+const val THREAD_ZOOM_MIN = 0.7f
+const val THREAD_ZOOM_MAX = 2.5f
 const val KEEP_CONVERSATIONS_ARCHIVED = "keep_conversations_archived"
 
 private const val PATH = "org.fossify.org.fossify.messages.action."
