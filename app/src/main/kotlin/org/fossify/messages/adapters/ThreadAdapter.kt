@@ -106,7 +106,10 @@ class ThreadAdapter(
     val isRecycleBin: Boolean,
     val deleteMessages: (messages: List<Message>, toRecycleBin: Boolean, fromRecycleBin: Boolean) -> Unit
 ) : MyRecyclerViewListAdapter<ThreadItem>(activity, recyclerView, ThreadItemDiffCallback(), itemClick) {
-    private var fontSize = activity.getTextSize()
+    private val baseFontSize = activity.getTextSize()
+    private var zoomScale = activity.config.threadZoomScale
+    private val fontSize: Float
+        get() = baseFontSize * zoomScale
 
     @SuppressLint("MissingPermission")
     private val hasMultipleSIMCards = (activity.subscriptionManagerCompat().activeSubscriptionInfoList?.size ?: 0) > 1
@@ -234,6 +237,17 @@ class ThreadAdapter(
             is ThreadSending -> THREAD_SENT_MESSAGE_SENDING
             is Message -> if (item.isReceivedMessage()) THREAD_RECEIVED_MESSAGE else THREAD_SENT_MESSAGE
         }
+    }
+
+    /**
+     * Pinch-to-zoom support: scales the text in the conversation view.
+     * Returns true if the scale actually changed.
+     */
+    fun setZoomScale(scale: Float): Boolean {
+        if (scale == zoomScale) return false
+        zoomScale = scale
+        notifyItemRangeChanged(0, itemCount)
+        return true
     }
 
     private fun copyToClipboard() {
