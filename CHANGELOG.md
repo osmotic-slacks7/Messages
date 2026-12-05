@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Reaction texts like `Liked “…”` are now shown as an emoji on the message they refer to
 - Added a React option for sending reactions to a message
+- Setting to choose which address books (contact sources) show when picking a recipient
 
 ## [1.10.3] - 2026-11-09
 ### Changed

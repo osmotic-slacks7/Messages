@@ -188,4 +188,8 @@
         Haven't found some strings? There's more at
         https://github.com/FossifyOrg/Commons/tree/master/commons/src/main/res
     -->
+    <string name="contact_sources">Contact sources</string>
+    <string name="contact_sources_all">All address books</string>
+    <string name="contact_sources_shown">%1$d of %2$d address books shown</string>
+    <string name="contact_sources_none_found">No address books found</string>
 </resources>
