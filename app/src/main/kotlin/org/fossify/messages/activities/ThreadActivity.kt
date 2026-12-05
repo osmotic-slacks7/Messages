@@ -159,6 +159,7 @@ import org.fossify.messages.helpers.AudioPlayerManager
 import org.fossify.messages.helpers.CAPTURE_AUDIO_INTENT
 import org.fossify.messages.helpers.CAPTURE_PHOTO_INTENT
 import org.fossify.messages.helpers.CAPTURE_VIDEO_INTENT
+import org.fossify.messages.helpers.ContactSourcesHelper
 import org.fossify.messages.helpers.FILE_SIZE_NONE
 import org.fossify.messages.helpers.IS_LAUNCHED_FROM_SHORTCUT
 import org.fossify.messages.helpers.IS_RECYCLE_BIN
@@ -621,8 +622,10 @@ class ThreadActivity : SimpleActivity() {
             }
         }
 
-        SimpleContactsHelper(this).getAvailableContacts(false) { contacts ->
-            contacts.addAll(privateContacts)
+        SimpleContactsHelper(this).getAvailableContacts(false) { availableContacts ->
+            val sourcesHelper = ContactSourcesHelper(this)
+            val contacts = sourcesHelper.filterDeviceContacts(availableContacts)
+            contacts.addAll(sourcesHelper.filterPrivateContacts(privateContacts))
             runOnUiThread {
                 val adapter = AutoCompleteTextViewAdapter(this, contacts)
                 binding.addContactOrNumber.setAdapter(adapter)

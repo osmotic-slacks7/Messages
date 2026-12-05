@@ -2,6 +2,8 @@ package org.fossify.messages.activities
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import androidx.activity.result.contract.ActivityResultContracts
 import org.fossify.commons.activities.ManageBlockedNumbersActivity
 import org.fossify.commons.dialogs.ChangeDateTimeFormatDialog
@@ -14,7 +16,9 @@ import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.formatWithDeprecatedBadge
 import org.fossify.commons.extensions.getBlockedNumbers
 import org.fossify.commons.extensions.getFontSizeText
+import org.fossify.commons.extensions.getAlertDialogBuilder
 import org.fossify.commons.extensions.getProperPrimaryColor
+import org.fossify.commons.extensions.setupDialogStuff
 import org.fossify.commons.extensions.toast
 import org.fossify.commons.extensions.updateTextColors
 import org.fossify.commons.extensions.viewBinding
@@ -23,18 +27,21 @@ import org.fossify.commons.helpers.FONT_SIZE_LARGE
 import org.fossify.commons.helpers.FONT_SIZE_MEDIUM
 import org.fossify.commons.helpers.FONT_SIZE_SMALL
 import org.fossify.commons.helpers.NavigationIcon
+import org.fossify.commons.helpers.PERMISSION_READ_CONTACTS
 import org.fossify.commons.helpers.PROTECTION_FINGERPRINT
 import org.fossify.commons.helpers.SHOW_ALL_TABS
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.helpers.isQPlus
 import org.fossify.commons.helpers.isTiramisuPlus
 import org.fossify.commons.models.RadioItem
+import org.fossify.commons.views.MyAppCompatCheckbox
 import org.fossify.messages.R
 import org.fossify.messages.databinding.ActivitySettingsBinding
 import org.fossify.messages.dialogs.ExportMessagesDialog
 import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.emptyMessagesRecycleBin
 import org.fossify.messages.extensions.messagesDB
+import org.fossify.messages.helpers.ContactSourcesHelper
 import org.fossify.messages.helpers.FILE_SIZE_100_KB
 import org.fossify.messages.helpers.FILE_SIZE_1_MB
 import org.fossify.messages.helpers.FILE_SIZE_200_KB
@@ -103,6 +110,7 @@ class SettingsActivity : SimpleActivity() {
         setupLanguage()
         setupManageBlockedNumbers()
         setupManageBlockedKeywords()
+        setupContactSources()
         setupChangeDateTimeFormat()
         setupFontSize()
         setupShowCharacterCounter()
@@ -215,6 +223,78 @@ class SettingsActivity : SimpleActivity() {
         settingsManageBlockedKeywordsHolder.setOnClickListener {
             Intent(this@SettingsActivity, ManageBlockedKeywordsActivity::class.java).apply {
                 startActivity(this)
+            }
+        }
+    }
+
+    private fun setupContactSources() = binding.apply {
+        updateContactSourcesSummary()
+        settingsContactSourcesHolder.setOnClickListener {
+            handlePermission(PERMISSION_READ_CONTACTS) { granted ->
+                if (granted) {
+                    showContactSourcesDialog()
+                }
+            }
+        }
+    }
+
+    private fun updateContactSourcesSummary() {
+        ensureBackgroundThread {
+            val helper = ContactSourcesHelper(this)
+            val sources = helper.getAllSources()
+            val hidden = helper.getHiddenSources()
+            val shownCount = sources.count { !hidden.contains(it.getFullIdentifier()) }
+            runOnUiThread {
+                binding.settingsContactSources.text = if (sources.isEmpty() || shownCount == sources.size) {
+                    getString(R.string.contact_sources_all)
+                } else {
+                    getString(R.string.contact_sources_shown, shownCount, sources.size)
+                }
+            }
+        }
+    }
+
+    private fun showContactSourcesDialog() {
+        ensureBackgroundThread {
+            val helper = ContactSourcesHelper(this)
+            val sources = helper.getAllSources()
+            val hidden = helper.getHiddenSources()
+            runOnUiThread {
+                if (isDestroyed || isFinishing) {
+                    return@runOnUiThread
+                }
+
+                if (sources.isEmpty()) {
+                    toast(R.string.contact_sources_none_found)
+                    return@runOnUiThread
+                }
+
+                val margin = resources.getDimensionPixelSize(org.fossify.commons.R.dimen.activity_margin)
+                val list = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(margin, margin, margin, 0)
+                }
+                val checkboxes = sources.map { source ->
+                    MyAppCompatCheckbox(this).apply {
+                        text = source.publicName.ifEmpty { source.name }
+                        isChecked = !hidden.contains(source.getFullIdentifier())
+                        list.addView(this)
+                    }
+                }
+
+                val view = ScrollView(this).apply { addView(list) }
+                val builder = getAlertDialogBuilder()
+                    .setPositiveButton(org.fossify.commons.R.string.ok) { _, _ ->
+                        // keep sources hidden that aren't listed right now, e.g. a signed-out account
+                        val unlisted = hidden.filter { id -> sources.none { it.getFullIdentifier() == id } }
+                        val newHidden = sources.filterIndexed { index, _ -> !checkboxes[index].isChecked }
+                            .map { it.getFullIdentifier() } + unlisted
+                        helper.setHiddenSources(newHidden.toSet())
+                        updateContactSourcesSummary()
+                    }
+                    .setNegativeButton(org.fossify.commons.R.string.cancel, null)
+
+                setupDialogStuff(view, builder, R.string.contact_sources)
             }
         }
     }
