@@ -11,18 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reaction texts like `Liked “…”` are now shown as an emoji on the message they refer to
 - Added a React option for sending reactions to a message
 - Setting to choose which address books (contact sources) show when picking a recipient
+
 ### Changed
 - New conversation: replaced the "Suggestions" row with a Groups button that starts a conversation with every member of a contact group
 
 ## [1.10.3] - 2026-11-09
+
 ### Changed
 - Updated translations
 
 ## [1.10.2] - 2026-10-21
+
 ### Changed
 - Updated translations
 
 ## [1.10.1] - 2026-10-10
+
 ### Changed
 - Updated translations
 
@@ -32,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.10.0] - 2026-10-10
 ### Added
 - Added inline audio player for MMS attachments ([#261])
+
 
 ### Changed
 - Improved error messages when a message fails to send ([#315])
@@ -45,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Partially fixed MMS image sending failures ([#45])
 
 ## [1.9.1] - 2026-07-19
+
 ### Changed
 - Updated translations
 
@@ -55,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Added a group message format choice on the first group send ([#52])
 
+
 ### Changed
 - Updated translations
 
@@ -63,6 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed slow loading of the conversation list ([#234])
 
 ## [1.8.1] - 2026-07-09
+
 ### Changed
 - Updated translations
 
@@ -76,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Added support for custom fonts
 - Added "Copy number to clipboard" option inside chat overflow menu ([#651])
+
 
 ### Changed
 - Improved multi-message copy formatting with timestamps and sender names
@@ -91,6 +100,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Ability to select and copy multiple text messages at once ([#600])
 
+
 ### Changed
 - Updated translations
 
@@ -102,6 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed blocking MMS messages from unknown numbers ([#610])
 
 ## [1.6.0] - 2025-10-29
+
 ### Changed
 - Compatibility updates for Android 15 & 16
 - Calling now works directly without launching dialpad ([#562])
@@ -114,6 +125,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.5.0] - 2025-10-18
 ### Added
 - Unread badge count for conversations ([#177])
+
 
 ### Changed
 - Optimized loading messages in conversations ([#234])
@@ -132,6 +144,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ability to save multiple attachments ([#75])
 - Ability to select numbers that aren't starred when starting a new conversation ([#153])
 
+
 ### Changed
 - Reordered menu options throughout the app
 - Updated translations
@@ -146,10 +159,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Option to keep conversations archived ([#334])
 
+
 ### Changed
 - Updated translations
 
 ## [1.2.3] - 2025-08-21
+
 ### Changed
 - Updated translations
 
@@ -157,6 +172,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed stale/missing notification badge on some devices
 
 ## [1.2.2] - 2025-08-01
+
 ### Changed
 - Updated translations
 
@@ -164,6 +180,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed inability to view messages when there is no SIM card ([#461])
 
 ## [1.2.1] - 2025-06-17
+
 ### Changed
 - Preference category labels now use sentence case
 - Updated translations
@@ -172,10 +189,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Conversation shortcuts ([#209])
 
+
 ### Changed
 - Updated translations
 
 ## [1.1.7] - 2025-04-01
+
 ### Changed
 - Added more translations
 
@@ -184,6 +203,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed scrolling issue on conversation details screen ([#359])
 
 ## [1.1.6] - 2025-03-24
+
 ### Changed
 - Other minor fixes and improvements
 - Added more translations
@@ -196,6 +216,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixes incorrect author name in group messages ([#180])
 
 ## [1.1.5] - 2025-02-02
+
 ### Changed
 - Added more translations
 
@@ -205,6 +226,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed RTL layout issue in threads ([#279])
 
 ## [1.1.4] - 2025-01-23
+
 ### Changed
 - Added more translations
 
@@ -212,6 +234,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed issue with forwarding messages ([#288])
 
 ## [1.1.3] - 2025-01-05
+
 ### Changed
 - Added more translations
 
@@ -219,6 +242,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed issues with conversation date update ([#225], [#274])
 
 ## [1.1.2] - 2025-01-05
+
 ### Changed
 - Added more translations
 
@@ -226,6 +250,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed issues with conversation date update ([#225], [#274])
 
 ## [1.1.1] - 2025-01-04
+
 ### Changed
 - Improved third party SMS/MMS intent parsing ([#217], [#243])
 - Modified short code check to exclude emails ([#115])
@@ -238,6 +263,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed some layout issues in message thread ([#135])
 
 ## [1.1.0] - 2024-12-27
+
 ### Changed
 - Replaced checkboxes with switches
 - Improved app lock logic and interface
@@ -253,6 +279,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed issue with messages draft deletion
 
 ## [1.0.1] - 2024-02-09
+
 ### Changed
 - Minor bug fixes and improvements
 - Added some translations

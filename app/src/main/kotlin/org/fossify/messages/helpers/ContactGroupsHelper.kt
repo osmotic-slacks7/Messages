@@ -47,17 +47,12 @@ class ContactGroupsHelper(private val context: Context) {
         }.sortedBy { it.title.lowercase() }
     }
 
-    /** Groups from address books hidden in the contact sources setting are left out. */
     private fun getGroupTitles(): Map<Long, String> {
         val titles = HashMap<Long, String>()
-        val hiddenSources = ContactSourcesHelper(context).getHiddenSources()
-        val projection = arrayOf(Groups._ID, Groups.TITLE, Groups.ACCOUNT_NAME, Groups.ACCOUNT_TYPE)
+        val projection = arrayOf(Groups._ID, Groups.TITLE)
         context.queryCursor(Groups.CONTENT_URI, projection, "${Groups.DELETED} = 0") { cursor ->
             val title = cursor.getStringOrNull(Groups.TITLE)?.trim().orEmpty()
-            val accountName = cursor.getStringOrNull(Groups.ACCOUNT_NAME).orEmpty()
-            val accountType = cursor.getStringOrNull(Groups.ACCOUNT_TYPE).orEmpty()
-            val source = "$accountName:$accountType"
-            if (title.isNotEmpty() && source !in hiddenSources) {
+            if (title.isNotEmpty()) {
                 titles[cursor.getLongValue(Groups._ID)] = title
             }
         }
