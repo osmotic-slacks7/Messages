@@ -101,22 +101,38 @@ class MessagingUtils(val context: Context) {
         }
 
         for (address in addresses) {
-            val threadId = context.getThreadId(address)
-            val messageUri = insertSmsMessage(
-                subId = subId, dest = address, text = text,
-                timestamp = System.currentTimeMillis(), threadId = threadId,
-                messageId = messageId
-            )
-            try {
-                context.smsSender.sendMessage(
-                    subId = subId, destination = address, body = text, serviceCenter = null,
-                    requireDeliveryReport = requireDeliveryReport, messageUri = messageUri
-                )
-            } catch (e: Exception) {
-                updateSmsMessageSendingStatus(messageUri, Sms.Outbox.MESSAGE_TYPE_FAILED)
-                throw e // propagate error to caller
-            }
+            sendSingleSmsMessage(text, address, subId, requireDeliveryReport, messageId)
         }
+    }
+
+    /**
+     * Send an SMS to a single [address], in that recipient's own thread.
+     * Returns the URI of the inserted message, whose type changes from outbox to sent or failed
+     * once the radio reports back. A [SmsException] is thrown in case any errors occur.
+     */
+    fun sendSingleSmsMessage(
+        text: String,
+        address: String,
+        subId: Int,
+        requireDeliveryReport: Boolean,
+        messageId: Long? = null
+    ): Uri {
+        val threadId = context.getThreadId(address)
+        val messageUri = insertSmsMessage(
+            subId = subId, dest = address, text = text,
+            timestamp = System.currentTimeMillis(), threadId = threadId,
+            messageId = messageId
+        )
+        try {
+            context.smsSender.sendMessage(
+                subId = subId, destination = address, body = text, serviceCenter = null,
+                requireDeliveryReport = requireDeliveryReport, messageUri = messageUri
+            )
+        } catch (e: Exception) {
+            updateSmsMessageSendingStatus(messageUri, Sms.Outbox.MESSAGE_TYPE_FAILED)
+            throw e // propagate error to caller
+        }
+        return messageUri
     }
 
     fun updateSmsMessageSendingStatus(messageUri: Uri?, type: Int) {

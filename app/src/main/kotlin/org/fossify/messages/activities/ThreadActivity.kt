@@ -29,6 +29,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MenuItem
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
@@ -46,8 +48,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 import androidx.documentfile.provider.DocumentFile
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.snackbar.Snackbar
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import org.fossify.commons.dialogs.ConfirmationDialog
@@ -164,6 +168,7 @@ import org.fossify.messages.helpers.FILE_SIZE_NONE
 import org.fossify.messages.helpers.IS_LAUNCHED_FROM_SHORTCUT
 import org.fossify.messages.helpers.IS_RECYCLE_BIN
 import org.fossify.messages.helpers.MESSAGES_LIMIT
+import org.fossify.messages.helpers.MessageReactions
 import org.fossify.messages.helpers.PICK_CONTACT_INTENT
 import org.fossify.messages.helpers.PICK_DOCUMENT_INTENT
 import org.fossify.messages.helpers.PICK_PHOTO_INTENT
@@ -171,12 +176,15 @@ import org.fossify.messages.helpers.PICK_SAVE_DIR_INTENT
 import org.fossify.messages.helpers.PICK_SAVE_FILE_INTENT
 import org.fossify.messages.helpers.PICK_VIDEO_INTENT
 import org.fossify.messages.helpers.SEARCHED_MESSAGE_ID
+import org.fossify.messages.helpers.SwipeToDeleteCallback
 import org.fossify.messages.helpers.THREAD_ATTACHMENT_URI
 import org.fossify.messages.helpers.THREAD_ATTACHMENT_URIS
 import org.fossify.messages.helpers.THREAD_ID
 import org.fossify.messages.helpers.THREAD_NUMBER
 import org.fossify.messages.helpers.THREAD_TEXT
 import org.fossify.messages.helpers.THREAD_TITLE
+import org.fossify.messages.helpers.THREAD_ZOOM_MAX
+import org.fossify.messages.helpers.THREAD_ZOOM_MIN
 import org.fossify.messages.helpers.generateRandomId
 import org.fossify.messages.helpers.refreshConversations
 import org.fossify.messages.helpers.refreshMessages
@@ -222,6 +230,7 @@ class ThreadActivity : SimpleActivity() {
     private var isJumpingToMessage = false
     private var isRecycleBin = false
     private var isLaunchedFromShortcut = false
+    private var threadZoomScale = 1f
 
     private var isScheduledMessage: Boolean = false
     private var isGroupMessageConfirmationVisible = false
@@ -230,6 +239,11 @@ class ThreadActivity : SimpleActivity() {
     private lateinit var scheduledDateTime: DateTime
 
     private var isAttachmentPickerVisible = false
+
+    // a message swiped away but not deleted yet, so the user can still undo it
+    @Volatile
+    private var pendingSwipeDelete: Message? = null
+    private var swipeDeleteSnackbar: Snackbar? = null
 
     private val binding by viewBinding(ActivityThreadBinding::inflate)
 
@@ -274,6 +288,8 @@ class ThreadActivity : SimpleActivity() {
         setupAttachmentPickerView()
         hideAttachmentPicker()
         maybeSetupRecycleBinView()
+        setupPinchToZoom()
+        setupSwipeToDelete()
     }
 
     override fun onResume() {
@@ -315,6 +331,8 @@ class ThreadActivity : SimpleActivity() {
 
     override fun onPause() {
         super.onPause()
+        commitPendingSwipeDelete()
+        swipeDeleteSnackbar?.dismiss()
         saveDraftMessage()
         bus?.post(Events.RefreshConversations())
         isActivityVisible = false
@@ -673,6 +691,43 @@ class ThreadActivity : SimpleActivity() {
         }
     }
 
+    /**
+     * Pinch with two fingers on the conversation to make message text bigger or smaller.
+     * The chosen size is remembered across conversations and app restarts.
+     */
+    private fun setupPinchToZoom() {
+        threadZoomScale = config.threadZoomScale
+        val scaleDetector = ScaleGestureDetector(
+            this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    val newScale = (threadZoomScale * detector.scaleFactor)
+                        .coerceIn(THREAD_ZOOM_MIN, THREAD_ZOOM_MAX)
+                    threadZoomScale = newScale
+                    (binding.threadMessagesList.adapter as? ThreadAdapter)?.setZoomScale(newScale)
+                    return true
+                }
+
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    config.threadZoomScale = threadZoomScale
+                }
+            }
+        )
+
+        binding.threadMessagesList.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                scaleDetector.onTouchEvent(e)
+                // take over the gesture once a second finger is down, so the list doesn't scroll
+                // and long-press selection doesn't trigger while pinching
+                return scaleDetector.isInProgress || e.pointerCount > 1
+            }
+
+            override fun onTouchEvent(rv: RecyclerView, e: MotionEvent) {
+                scaleDetector.onTouchEvent(e)
+            }
+        })
+    }
+
     private fun setupScrollListener() {
         binding.threadMessagesList.onScroll(
             onScrolled = { dx, dy ->
@@ -751,6 +806,87 @@ class ThreadActivity : SimpleActivity() {
             createTemporaryThread(scheduledMessage, fakeThreadId, conversation)
             updateScheduledMessagesThreadId(messages, fakeThreadId)
             threadId = fakeThreadId
+        }
+    }
+
+    private fun setupSwipeToDelete() {
+        val callback = SwipeToDeleteCallback(
+            context = this,
+            canSwipe = { position ->
+                val adapter = binding.threadMessagesList.adapter as? ThreadAdapter
+                config.swipeToDeleteMessages &&
+                        !isRecycleBin &&
+                        adapter != null &&
+                        !adapter.isInSelectionMode() &&
+                        adapter.currentList.getOrNull(position) is Message
+            },
+            onSwiped = { position ->
+                val adapter = getOrCreateThreadAdapter()
+                val message = adapter.currentList.getOrNull(position) as? Message
+                if (message == null) {
+                    adapter.notifyItemChanged(position)
+                } else {
+                    swipeDeleteMessage(message)
+                }
+            }
+        )
+        ItemTouchHelper(callback).attachToRecyclerView(binding.threadMessagesList)
+    }
+
+    private fun swipeDeleteMessage(message: Message) {
+        // only one message can wait for undo at a time, so finish deleting the previous one
+        commitPendingSwipeDelete()
+        pendingSwipeDelete = message
+        refreshVisibleThreadItems()
+
+        val toRecycleBin = config.useRecycleBin && !message.isScheduled
+        val text = if (toRecycleBin) R.string.message_moved_to_recycle_bin else R.string.message_deleted
+        swipeDeleteSnackbar = Snackbar.make(binding.threadMessagesList, text, Snackbar.LENGTH_LONG)
+            .apply {
+                if (binding.messageHolder.root.isVisible()) {
+                    anchorView = binding.messageHolder.root
+                }
+            }
+            .setAction(org.fossify.commons.R.string.undo) {
+                if (pendingSwipeDelete === message) {
+                    pendingSwipeDelete = null
+                    refreshVisibleThreadItems()
+                }
+            }
+            .addCallback(object : Snackbar.Callback() {
+                override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
+                    if (swipeDeleteSnackbar === transientBottomBar) {
+                        swipeDeleteSnackbar = null
+                    }
+                    if (event != Snackbar.Callback.DISMISS_EVENT_ACTION && pendingSwipeDelete === message) {
+                        commitPendingSwipeDelete()
+                    }
+                }
+            })
+            .apply { show() }
+    }
+
+    private fun commitPendingSwipeDelete() {
+        val message = pendingSwipeDelete ?: return
+        pendingSwipeDelete = null
+        val toRecycleBin = config.useRecycleBin && !isRecycleBin
+        ensureBackgroundThread {
+            deleteMessages(listOf(message), toRecycleBin, false)
+        }
+    }
+
+    private fun withoutPendingSwipeDelete(messages: List<Message>): List<Message> {
+        val swipedMessage = pendingSwipeDelete ?: return messages
+        return messages.filterNot { it.id == swipedMessage.id && it.isMMS == swipedMessage.isMMS }
+    }
+
+        private fun refreshVisibleThreadItems() {
+        ensureBackgroundThread {
+            val latestThreadItems = getThreadItems()
+            runOnUiThread {
+                threadItems = latestThreadItems
+                getOrCreateThreadAdapter().updateMessages(latestThreadItems)
+            }
         }
     }
 
@@ -1333,14 +1469,69 @@ class ThreadActivity : SimpleActivity() {
         return message.date - prevDateTime > MIN_DATE_TIME_DIFF_SECS || isSentFromDifferentKnownSIM
     }
 
+    /**
+     * Turns reaction texts such as `Liked “…”` into emoji on the message they refer to.
+     * Returns the messages to show (with [Message.reactions] filled in) and the hidden reaction messages.
+     */
+    private fun applyReactions(sortedMessages: List<Message>): Pair<List<Message>, List<Message>> {
+        val items = sortedMessages.map { message ->
+            MessageReactions.Item(
+                key = message.getStableId(),
+                body = message.body,
+                reactorKey = if (message.isReceivedMessage()) {
+                    message.senderPhoneNumber.ifEmpty { message.senderName }
+                } else {
+                    REACTOR_ME
+                },
+                hasAttachment = message.attachment?.attachments?.isNotEmpty() == true,
+                canBeReaction = !message.isScheduled &&
+                    message.attachment?.attachments.isNullOrEmpty() &&
+                    message.type in REACTION_MESSAGE_TYPES
+            )
+        }
+
+        val result = MessageReactions.resolve(items)
+        if (result.consumedKeys.isEmpty()) {
+            return Pair(sortedMessages, emptyList())
+        }
+
+        val visible = ArrayList<Message>()
+        val hidden = ArrayList<Message>()
+        for (message in sortedMessages) {
+            val key = message.getStableId()
+            if (key in result.consumedKeys) {
+                hidden.add(message)
+                continue
+            }
+
+            val reactions = result.reactions[key]
+            if (reactions == null) {
+                visible.add(message)
+            } else {
+                // copy, so the adapter's diffing sees the change instead of a mutated shared instance
+                visible.add(message.copy().also { it.reactions = reactions })
+            }
+        }
+        return Pair(visible, hidden)
+    }
+
     @SuppressLint("MissingPermission")
     private fun getThreadItems(): List<ThreadItem> {
         if (isFinishing) {
             return emptyList()
         }
 
-        val messageSnapshot = messages.toSortedMessages()
+        var hadUnreadItems = false
+        val sortedMessages = withoutPendingSwipeDelete(messages.toSortedMessages())
+        val (messageSnapshot, reactionMessages) = applyReactions(sortedMessages)
         val items = ArrayList<ThreadItem>()
+
+        // reaction texts shown on their target message are hidden, but still need to be marked as read
+        reactionMessages.filterNot { it.read }.forEach {
+            hadUnreadItems = true
+            markMessageRead(it.id, it.isMMS)
+            conversationsDB.markRead(threadId)
+        }
 
         val subscriptionIdToSimId = HashMap<Int, String>()
         subscriptionIdToSimId[-1] = "?"
@@ -1350,7 +1541,6 @@ class ThreadActivity : SimpleActivity() {
 
         var prevDateTime = 0
         var prevSIMId = -2
-        var hadUnreadItems = false
         val cnt = messageSnapshot.size
         for (i in 0 until cnt) {
             val message = messageSnapshot.getOrNull(i) ?: continue
@@ -1691,6 +1881,32 @@ class ThreadActivity : SimpleActivity() {
             }
             clearCurrentMessage()
 
+        } catch (e: Exception) {
+            showErrorToast(e)
+        } catch (e: Error) {
+            showErrorToast(
+                e.localizedMessage ?: getString(org.fossify.commons.R.string.unknown_error_occurred)
+            )
+        }
+    }
+
+    /** Sends a reaction to [target] as a text such as `Liked “…”`, which other phones show as a reaction. */
+    fun sendReaction(target: Message, emoji: String) {
+        val text = MessageReactions.buildReactionText(emoji, target.body)
+        val subscriptionId = availableSIMCards.getOrNull(currentSIMCardIndex)?.subscriptionId
+            ?: SmsManager.getDefaultSmsSubscriptionId()
+
+        try {
+            refreshedSinceSent = false
+            sendMessageCompat(text, participants.getAddresses(), subscriptionId, emptyList())
+            ensureBackgroundThread {
+                val existingMessages = messages.toSortedMessages()
+                val newMessages = getMessages(threadId, limit = 1)
+                    .filterNotInByKey(existingMessages) { it.getStableId() }
+                for (message in newMessages) {
+                    insertOrUpdateMessage(message)
+                }
+            }
         } catch (e: Exception) {
             showErrorToast(e)
         } catch (e: Error) {
@@ -2207,6 +2423,13 @@ class ThreadActivity : SimpleActivity() {
         private const val TYPE_SEND = 15
         private const val TYPE_DELETE = 16
         private const val MIN_DATE_TIME_DIFF_SECS = 300
+        private const val REACTOR_ME = "me"
+
+        // only delivered or sent texts are folded into reactions, failed or pending ones stay visible
+        private val REACTION_MESSAGE_TYPES = setOf(
+            Telephony.Sms.MESSAGE_TYPE_INBOX,
+            Telephony.Sms.MESSAGE_TYPE_SENT
+        )
         private const val SCROLL_TO_BOTTOM_FAB_LIMIT = 20
         private const val PREFETCH_THRESHOLD = 45
     }

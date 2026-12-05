@@ -140,6 +140,13 @@
             tools:replace="android:label" />
 
         <activity
+            android:name=".activities.BulkSmsActivity"
+            android:configChanges="orientation"
+            android:exported="false"
+            android:label="@string/bulk_sms"
+            android:parentActivityName=".activities.MainActivity" />
+
+        <activity
             android:name=".activities.ManageBlockedKeywordsActivity"
             android:configChanges="orientation"
             android:exported="false"

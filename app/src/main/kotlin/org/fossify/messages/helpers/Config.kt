@@ -53,6 +53,10 @@ class Config(context: Context) : BaseConfig(context) {
         set(lockScreenVisibilitySetting) = prefs.edit()
             .putInt(LOCK_SCREEN_VISIBILITY, lockScreenVisibilitySetting).apply()
 
+    var threadZoomScale: Float
+        get() = prefs.getFloat(THREAD_ZOOM_SCALE, 1f)
+        set(threadZoomScale) = prefs.edit().putFloat(THREAD_ZOOM_SCALE, threadZoomScale).apply()
+
     var mmsFileSizeLimit: Long
         get() = prefs.getLong(MMS_FILE_SIZE_LIMIT, FILE_SIZE_200_KB)
         set(mmsFileSizeLimit) = prefs.edit().putLong(MMS_FILE_SIZE_LIMIT, mmsFileSizeLimit).apply()
@@ -151,4 +155,9 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getBoolean(KEEP_CONVERSATIONS_ARCHIVED, false)
         set(keepConversationsArchived) = prefs.edit()
             .putBoolean(KEEP_CONVERSATIONS_ARCHIVED, keepConversationsArchived).apply()
+
+    var swipeToDeleteMessages: Boolean
+        get() = prefs.getBoolean(SWIPE_TO_DELETE_MESSAGES, true)
+        set(swipeToDeleteMessages) = prefs.edit()
+            .putBoolean(SWIPE_TO_DELETE_MESSAGES, swipeToDeleteMessages).apply()
 }

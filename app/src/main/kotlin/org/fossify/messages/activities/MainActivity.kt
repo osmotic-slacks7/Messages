@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.provider.Telephony
 import android.text.TextUtils
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.recyclerview.widget.ItemTouchHelper
+import com.google.android.material.snackbar.Snackbar
 import org.fossify.commons.dialogs.PermissionRequiredDialog
 import org.fossify.commons.extensions.adjustAlpha
 import org.fossify.commons.extensions.appLaunched
@@ -31,6 +33,7 @@ import org.fossify.commons.extensions.getProperBackgroundColor
 import org.fossify.commons.extensions.getProperPrimaryColor
 import org.fossify.commons.extensions.getProperTextColor
 import org.fossify.commons.extensions.hideKeyboard
+import org.fossify.commons.extensions.notificationManager
 import org.fossify.commons.extensions.openNotificationSettings
 import org.fossify.commons.extensions.toast
 import org.fossify.commons.extensions.underlineText
@@ -59,11 +62,13 @@ import org.fossify.messages.extensions.clearAllMessagesIfNeeded
 import org.fossify.messages.extensions.clearExpiredScheduledMessages
 import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.conversationsDB
+import org.fossify.messages.extensions.deleteConversation
 import org.fossify.messages.extensions.getConversations
 import org.fossify.messages.extensions.getMessages
 import org.fossify.messages.extensions.insertOrUpdateConversation
 import org.fossify.messages.extensions.messagesDB
 import org.fossify.messages.helpers.SEARCHED_MESSAGE_ID
+import org.fossify.messages.helpers.SwipeToDeleteCallback
 import org.fossify.messages.helpers.THREAD_ID
 import org.fossify.messages.helpers.THREAD_TITLE
 import org.fossify.messages.models.Conversation
@@ -84,6 +89,14 @@ class MainActivity : SimpleActivity() {
     private var lastSearchedText = ""
     private var bus: EventBus? = null
 
+    // conversations swiped away; the newest one can still be undone until its snackbar closes
+    private var lastConversations = ArrayList<Conversation>()
+    private val swipedThreadIds: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    @Volatile
+    private var pendingSwipeDeleteThreadId: Long? = null
+    private var swipeDeleteSnackbar: Snackbar? = null
+
     private val binding by viewBinding(ActivityMainBinding::inflate)
 
     @SuppressLint("InlinedApi")
@@ -95,6 +108,7 @@ class MainActivity : SimpleActivity() {
         refreshMenuItems()
 
         setupEdgeToEdge(padBottomImeAndSystem = listOf(binding.conversationsList))
+        setupSwipeToDelete()
 
         checkAndDeleteOldRecycleBinMessages()
         clearAllMessagesIfNeeded {
@@ -137,6 +151,8 @@ class MainActivity : SimpleActivity() {
 
     override fun onPause() {
         super.onPause()
+        commitPendingSwipeDelete()
+        swipeDeleteSnackbar?.dismiss()
         storeStateVariables()
     }
 
@@ -177,6 +193,7 @@ class MainActivity : SimpleActivity() {
 
         binding.mainMenu.requireToolbar().setOnMenuItemClickListener { menuItem ->
             when (menuItem.itemId) {
+                R.id.bulk_sms -> launchBulkSms()
                 R.id.show_recycle_bin -> launchRecycleBin()
                 R.id.show_archived -> launchArchivedConversations()
                 R.id.settings -> launchSettings()
@@ -400,9 +417,11 @@ class MainActivity : SimpleActivity() {
     }
 
     private fun setupConversations(
-        conversations: ArrayList<Conversation>,
+        allConversations: ArrayList<Conversation>,
         cached: Boolean = false,
     ) {
+        lastConversations = allConversations
+        val conversations = withoutSwipedConversations(allConversations)
         val sortedConversations = conversations
             .sortedWith(
                 compareByDescending<Conversation> {
@@ -429,6 +448,76 @@ class MainActivity : SimpleActivity() {
             }
         } catch (_: Exception) {
         }
+    }
+
+    private fun setupSwipeToDelete() {
+        val callback = SwipeToDeleteCallback(
+            context = this,
+            canSwipe = { position ->
+                val adapter = binding.conversationsList.adapter as? ConversationsAdapter
+                config.swipeToDeleteMessages &&
+                        adapter != null &&
+                        !adapter.isInSelectionMode() &&
+                        adapter.currentList.getOrNull(position) != null
+            },
+            onSwiped = { position ->
+                val adapter = getOrCreateConversationsAdapter()
+                val conversation = adapter.currentList.getOrNull(position)
+                if (conversation == null) {
+                    adapter.notifyItemChanged(position)
+                } else {
+                    swipeDeleteConversation(conversation)
+                }
+            }
+        )
+        ItemTouchHelper(callback).attachToRecyclerView(binding.conversationsList)
+    }
+
+    private fun swipeDeleteConversation(conversation: Conversation) {
+        // only one conversation can wait for undo at a time, so finish deleting the previous one
+        commitPendingSwipeDelete()
+        val threadId = conversation.threadId
+        pendingSwipeDeleteThreadId = threadId
+        swipedThreadIds.add(threadId)
+        setupConversations(lastConversations)
+
+        val text = R.string.conversation_deleted
+        swipeDeleteSnackbar = Snackbar.make(binding.conversationsList, text, Snackbar.LENGTH_LONG)
+            .setAction(org.fossify.commons.R.string.undo) {
+                if (pendingSwipeDeleteThreadId == threadId) {
+                    pendingSwipeDeleteThreadId = null
+                    swipedThreadIds.remove(threadId)
+                    setupConversations(lastConversations)
+                }
+            }
+            .addCallback(object : Snackbar.Callback() {
+                override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
+                    if (swipeDeleteSnackbar === transientBottomBar) {
+                        swipeDeleteSnackbar = null
+                    }
+                    if (event != Snackbar.Callback.DISMISS_EVENT_ACTION && pendingSwipeDeleteThreadId == threadId) {
+                        commitPendingSwipeDelete()
+                    }
+                }
+            })
+            .apply { show() }
+    }
+
+    private fun commitPendingSwipeDelete() {
+        val threadId = pendingSwipeDeleteThreadId ?: return
+        pendingSwipeDeleteThreadId = null
+        ensureBackgroundThread {
+            deleteConversation(threadId)
+            notificationManager.cancel(threadId.hashCode())
+            org.fossify.messages.helpers.refreshConversations()
+        }
+    }
+
+    private fun withoutSwipedConversations(conversations: ArrayList<Conversation>): ArrayList<Conversation> {
+        if (swipedThreadIds.isEmpty()) {
+            return conversations
+        }
+        return ArrayList(conversations.filterNot { swipedThreadIds.contains(it.threadId) })
     }
 
     private fun showOrHideProgress(show: Boolean) {
@@ -609,6 +698,11 @@ class MainActivity : SimpleActivity() {
                 (currAdapter as SearchResultsAdapter).updateItems(searchResults, searchedText)
             }
         }
+    }
+
+    private fun launchBulkSms() {
+        hideKeyboard()
+        startActivity(Intent(applicationContext, BulkSmsActivity::class.java))
     }
 
     private fun launchRecycleBin() {
