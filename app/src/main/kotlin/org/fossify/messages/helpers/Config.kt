@@ -155,4 +155,9 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getBoolean(KEEP_CONVERSATIONS_ARCHIVED, false)
         set(keepConversationsArchived) = prefs.edit()
             .putBoolean(KEEP_CONVERSATIONS_ARCHIVED, keepConversationsArchived).apply()
+
+    var swipeToDeleteMessages: Boolean
+        get() = prefs.getBoolean(SWIPE_TO_DELETE_MESSAGES, true)
+        set(swipeToDeleteMessages) = prefs.edit()
+            .putBoolean(SWIPE_TO_DELETE_MESSAGES, swipeToDeleteMessages).apply()
 }

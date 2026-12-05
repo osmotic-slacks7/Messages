@@ -131,6 +131,8 @@ class ThreadAdapter(
 
     override fun getActionMenuId() = R.menu.cab_thread
 
+    fun isInSelectionMode() = actModeCallback.isSelectable
+
     override fun prepareActionMode(menu: Menu) {
         val isOneItemSelected = isOneItemSelected()
         val selectedMessages = getSelectedItems().filterIsInstance<Message>()

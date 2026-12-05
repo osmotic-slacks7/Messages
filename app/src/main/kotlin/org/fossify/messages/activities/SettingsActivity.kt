@@ -113,6 +113,7 @@ class SettingsActivity : SimpleActivity() {
         setupContactSources()
         setupChangeDateTimeFormat()
         setupFontSize()
+        setupSwipeToDeleteMessages()
         setupShowCharacterCounter()
         setupUseSimpleCharacters()
         setupSendOnEnter()
@@ -372,6 +373,14 @@ class SettingsActivity : SimpleActivity() {
         settingsSendGroupMessageMmsHolder.setOnClickListener {
             settingsSendGroupMessageMms.toggle()
             config.sendGroupMessageMMS = settingsSendGroupMessageMms.isChecked
+        }
+    }
+
+    private fun setupSwipeToDeleteMessages() = binding.apply {
+        settingsSwipeToDeleteMessages.isChecked = config.swipeToDeleteMessages
+        settingsSwipeToDeleteMessagesHolder.setOnClickListener {
+            settingsSwipeToDeleteMessages.toggle()
+            config.swipeToDeleteMessages = settingsSwipeToDeleteMessages.isChecked
         }
     }
 

@@ -48,8 +48,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 import androidx.documentfile.provider.DocumentFile
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.snackbar.Snackbar
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import org.fossify.commons.dialogs.ConfirmationDialog
@@ -174,6 +176,7 @@ import org.fossify.messages.helpers.PICK_SAVE_DIR_INTENT
 import org.fossify.messages.helpers.PICK_SAVE_FILE_INTENT
 import org.fossify.messages.helpers.PICK_VIDEO_INTENT
 import org.fossify.messages.helpers.SEARCHED_MESSAGE_ID
+import org.fossify.messages.helpers.SwipeToDeleteCallback
 import org.fossify.messages.helpers.THREAD_ATTACHMENT_URI
 import org.fossify.messages.helpers.THREAD_ATTACHMENT_URIS
 import org.fossify.messages.helpers.THREAD_ID
@@ -237,6 +240,11 @@ class ThreadActivity : SimpleActivity() {
 
     private var isAttachmentPickerVisible = false
 
+    // a message swiped away but not deleted yet, so the user can still undo it
+    @Volatile
+    private var pendingSwipeDelete: Message? = null
+    private var swipeDeleteSnackbar: Snackbar? = null
+
     private val binding by viewBinding(ActivityThreadBinding::inflate)
 
     override fun onNewIntent(intent: Intent) {
@@ -281,6 +289,7 @@ class ThreadActivity : SimpleActivity() {
         hideAttachmentPicker()
         maybeSetupRecycleBinView()
         setupPinchToZoom()
+        setupSwipeToDelete()
     }
 
     override fun onResume() {
@@ -322,6 +331,8 @@ class ThreadActivity : SimpleActivity() {
 
     override fun onPause() {
         super.onPause()
+        commitPendingSwipeDelete()
+        swipeDeleteSnackbar?.dismiss()
         saveDraftMessage()
         bus?.post(Events.RefreshConversations())
         isActivityVisible = false
@@ -795,6 +806,87 @@ class ThreadActivity : SimpleActivity() {
             createTemporaryThread(scheduledMessage, fakeThreadId, conversation)
             updateScheduledMessagesThreadId(messages, fakeThreadId)
             threadId = fakeThreadId
+        }
+    }
+
+    private fun setupSwipeToDelete() {
+        val callback = SwipeToDeleteCallback(
+            context = this,
+            canSwipe = { position ->
+                val adapter = binding.threadMessagesList.adapter as? ThreadAdapter
+                config.swipeToDeleteMessages &&
+                        !isRecycleBin &&
+                        adapter != null &&
+                        !adapter.isInSelectionMode() &&
+                        adapter.currentList.getOrNull(position) is Message
+            },
+            onSwiped = { position ->
+                val adapter = getOrCreateThreadAdapter()
+                val message = adapter.currentList.getOrNull(position) as? Message
+                if (message == null) {
+                    adapter.notifyItemChanged(position)
+                } else {
+                    swipeDeleteMessage(message)
+                }
+            }
+        )
+        ItemTouchHelper(callback).attachToRecyclerView(binding.threadMessagesList)
+    }
+
+    private fun swipeDeleteMessage(message: Message) {
+        // only one message can wait for undo at a time, so finish deleting the previous one
+        commitPendingSwipeDelete()
+        pendingSwipeDelete = message
+        refreshVisibleThreadItems()
+
+        val toRecycleBin = config.useRecycleBin && !message.isScheduled
+        val text = if (toRecycleBin) R.string.message_moved_to_recycle_bin else R.string.message_deleted
+        swipeDeleteSnackbar = Snackbar.make(binding.threadMessagesList, text, Snackbar.LENGTH_LONG)
+            .apply {
+                if (binding.messageHolder.root.isVisible()) {
+                    anchorView = binding.messageHolder.root
+                }
+            }
+            .setAction(org.fossify.commons.R.string.undo) {
+                if (pendingSwipeDelete === message) {
+                    pendingSwipeDelete = null
+                    refreshVisibleThreadItems()
+                }
+            }
+            .addCallback(object : Snackbar.Callback() {
+                override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
+                    if (swipeDeleteSnackbar === transientBottomBar) {
+                        swipeDeleteSnackbar = null
+                    }
+                    if (event != Snackbar.Callback.DISMISS_EVENT_ACTION && pendingSwipeDelete === message) {
+                        commitPendingSwipeDelete()
+                    }
+                }
+            })
+            .apply { show() }
+    }
+
+    private fun commitPendingSwipeDelete() {
+        val message = pendingSwipeDelete ?: return
+        pendingSwipeDelete = null
+        val toRecycleBin = config.useRecycleBin && !isRecycleBin
+        ensureBackgroundThread {
+            deleteMessages(listOf(message), toRecycleBin, false)
+        }
+    }
+
+    private fun withoutPendingSwipeDelete(messages: List<Message>): List<Message> {
+        val swipedMessage = pendingSwipeDelete ?: return messages
+        return messages.filterNot { it.id == swipedMessage.id && it.isMMS == swipedMessage.isMMS }
+    }
+
+        private fun refreshVisibleThreadItems() {
+        ensureBackgroundThread {
+            val latestThreadItems = getThreadItems()
+            runOnUiThread {
+                threadItems = latestThreadItems
+                getOrCreateThreadAdapter().updateMessages(latestThreadItems)
+            }
         }
     }
 
@@ -1430,7 +1522,7 @@ class ThreadActivity : SimpleActivity() {
         }
 
         var hadUnreadItems = false
-        val sortedMessages = messages.toSortedMessages()
+        val sortedMessages = withoutPendingSwipeDelete(messages.toSortedMessages())
         val (messageSnapshot, reactionMessages) = applyReactions(sortedMessages)
         val items = ArrayList<ThreadItem>()
 

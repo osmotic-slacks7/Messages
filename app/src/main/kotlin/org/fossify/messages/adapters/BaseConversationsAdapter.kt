@@ -90,6 +90,8 @@ abstract class BaseConversationsAdapter(
         }
     }
 
+    fun isInSelectionMode() = actModeCallback.isSelectable
+
     override fun getSelectableItemCount() = itemCount
 
     protected fun getSelectedItems() = currentList.filter {

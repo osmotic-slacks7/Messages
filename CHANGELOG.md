@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- Swipe a message or a conversation left or right to delete it, with an undo option (can be turned off in settings)
 - Reaction texts like `Liked “…”` are now shown as an emoji on the message they refer to
 - Added a React option for sending reactions to a message
 - Setting to choose which address books (contact sources) show when picking a recipient
