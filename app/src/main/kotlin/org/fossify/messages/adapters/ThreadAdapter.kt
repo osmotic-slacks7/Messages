@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Menu
 import android.view.View
@@ -14,6 +15,7 @@ import android.widget.RelativeLayout
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.constraintlayout.widget.ConstraintSet
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.SimpleItemAnimator
@@ -29,6 +31,8 @@ import com.bumptech.glide.request.RequestOptions
 import com.bumptech.glide.request.target.Target
 import org.fossify.commons.adapters.MyRecyclerViewListAdapter
 import org.fossify.commons.dialogs.ConfirmationDialog
+import org.fossify.commons.dialogs.RadioGroupDialog
+import org.fossify.commons.extensions.adjustAlpha
 import org.fossify.commons.extensions.applyColorFilter
 import org.fossify.commons.extensions.beGone
 import org.fossify.commons.extensions.beVisible
@@ -36,6 +40,7 @@ import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.copyToClipboard
 import org.fossify.commons.extensions.formatDateOrTime
 import org.fossify.commons.extensions.getContrastColor
+import org.fossify.commons.extensions.getProperBackgroundColor
 import org.fossify.commons.extensions.getProperPrimaryColor
 import org.fossify.commons.extensions.getTextSize
 import org.fossify.commons.extensions.getTimeFormat
@@ -45,6 +50,7 @@ import org.fossify.commons.extensions.usableScreenSize
 import org.fossify.commons.helpers.FontHelper
 import org.fossify.commons.helpers.SimpleContactsHelper
 import org.fossify.commons.helpers.ensureBackgroundThread
+import org.fossify.commons.models.RadioItem
 import org.fossify.commons.views.MyRecyclerView
 import org.fossify.messages.R
 import org.fossify.messages.activities.NewConversationActivity
@@ -73,6 +79,7 @@ import org.fossify.messages.extensions.launchViewIntent
 import org.fossify.messages.extensions.startContactDetailsIntent
 import org.fossify.messages.extensions.subscriptionManagerCompat
 import org.fossify.messages.helpers.EXTRA_VCARD_URI
+import org.fossify.messages.helpers.MessageReactions
 import org.fossify.messages.helpers.THREAD_DATE_TIME
 import org.fossify.messages.helpers.THREAD_RECEIVED_MESSAGE
 import org.fossify.messages.helpers.THREAD_SENT_MESSAGE
@@ -99,7 +106,10 @@ class ThreadAdapter(
     val isRecycleBin: Boolean,
     val deleteMessages: (messages: List<Message>, toRecycleBin: Boolean, fromRecycleBin: Boolean) -> Unit
 ) : MyRecyclerViewListAdapter<ThreadItem>(activity, recyclerView, ThreadItemDiffCallback(), itemClick) {
-    private var fontSize = activity.getTextSize()
+    private val baseFontSize = activity.getTextSize()
+    private var zoomScale = activity.config.threadZoomScale
+    private val fontSize: Float
+        get() = baseFontSize * zoomScale
 
     @SuppressLint("MissingPermission")
     private val hasMultipleSIMCards = (activity.subscriptionManagerCompat().activeSubscriptionInfoList?.size ?: 0) > 1
@@ -109,6 +119,8 @@ class ThreadAdapter(
         private const val MAX_MEDIA_HEIGHT_RATIO = 3
         private const val SIM_BITS = 21
         private const val SIM_MASK = (1L shl SIM_BITS) - 1
+        private const val REACTION_TEXT_SCALE = 0.85f
+        private const val REACTION_BORDER_ALPHA = 0.25f
     }
 
     init {
@@ -118,6 +130,8 @@ class ThreadAdapter(
     }
 
     override fun getActionMenuId() = R.menu.cab_thread
+
+    fun isInSelectionMode() = actModeCallback.isSelectable
 
     override fun prepareActionMode(menu: Menu) {
         val isOneItemSelected = isOneItemSelected()
@@ -131,6 +145,8 @@ class ThreadAdapter(
             findItem(R.id.cab_copy_to_clipboard).isVisible = hasText
             findItem(R.id.cab_save_as).isVisible = showSaveAs
             findItem(R.id.cab_share).isVisible = isOneItemSelected && hasText
+            findItem(R.id.cab_react).isVisible = isOneItemSelected && hasText && !isRecycleBin &&
+                selectedMessages.none { it.isScheduled }
             findItem(R.id.cab_forward_message).isVisible = isOneItemSelected
             findItem(R.id.cab_select_text).isVisible = isOneItemSelected && hasText
             findItem(R.id.cab_properties).isVisible = isOneItemSelected
@@ -147,6 +163,7 @@ class ThreadAdapter(
             R.id.cab_copy_to_clipboard -> copyToClipboard()
             R.id.cab_save_as -> saveAs()
             R.id.cab_share -> shareText()
+            R.id.cab_react -> pickReaction()
             R.id.cab_forward_message -> forwardMessage()
             R.id.cab_select_text -> selectText()
             R.id.cab_delete -> askConfirmDelete()
@@ -222,6 +239,17 @@ class ThreadAdapter(
             is ThreadSending -> THREAD_SENT_MESSAGE_SENDING
             is Message -> if (item.isReceivedMessage()) THREAD_RECEIVED_MESSAGE else THREAD_SENT_MESSAGE
         }
+    }
+
+    /**
+     * Pinch-to-zoom support: scales the text in the conversation view.
+     * Returns true if the scale actually changed.
+     */
+    fun setZoomScale(scale: Float): Boolean {
+        if (scale == zoomScale) return false
+        zoomScale = scale
+        notifyItemRangeChanged(0, itemCount)
+        return true
     }
 
     private fun copyToClipboard() {
@@ -326,6 +354,17 @@ class ThreadAdapter(
         }
     }
 
+    private fun pickReaction() {
+        val message = getSelectedItems().firstOrNull() as? Message ?: return
+        val items = MessageReactions.SENDABLE.mapIndexed { index, emoji ->
+            RadioItem(index, emoji, emoji)
+        }
+        RadioGroupDialog(activity, ArrayList(items), titleId = R.string.react) { emoji ->
+            (activity as ThreadActivity).sendReaction(message, emoji as String)
+            finishActMode()
+        }
+    }
+
     private fun forwardMessage() {
         val message = getSelectedItems().firstOrNull() as? Message ?: return
         val attachment = message.attachment?.attachments?.firstOrNull()
@@ -408,6 +447,45 @@ class ThreadAdapter(
                 threadMessageAttachmentsHolder.beGone()
                 threadMessagePlayOutline.beGone()
             }
+
+            setupReactions(messageBinding = this, message = message)
+        }
+    }
+
+    private fun setupReactions(messageBinding: ItemMessageBinding, message: Message) {
+        messageBinding.threadMessageReactions.apply {
+            if (message.reactions.isEmpty()) {
+                beGone()
+                return
+            }
+
+            text = MessageReactions.formatForDisplay(message.reactions)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize * REACTION_TEXT_SCALE)
+            setTextColor(textColor)
+            background = GradientDrawable().apply {
+                cornerRadius = resources.getDimension(org.fossify.commons.R.dimen.big_margin)
+                setColor(activity.getProperBackgroundColor())
+                val strokeWidth = resources.displayMetrics.density.toInt().coerceAtLeast(1)
+                setStroke(strokeWidth, textColor.adjustAlpha(REACTION_BORDER_ALPHA))
+            }
+
+            // sit under the text bubble, or under the attachments if there is no text
+            val anchor = if (messageBinding.threadMessageBody.isVisible) {
+                messageBinding.threadMessageBody
+            } else {
+                messageBinding.threadMessageAttachmentsHolder
+            }
+            updateLayoutParams<RelativeLayout.LayoutParams> {
+                addRule(RelativeLayout.BELOW, anchor.id)
+                if (message.isReceivedMessage()) {
+                    removeRule(RelativeLayout.ALIGN_START)
+                    addRule(RelativeLayout.ALIGN_END, anchor.id)
+                } else {
+                    removeRule(RelativeLayout.ALIGN_END)
+                    addRule(RelativeLayout.ALIGN_START, anchor.id)
+                }
+            }
+            beVisible()
         }
     }
 
