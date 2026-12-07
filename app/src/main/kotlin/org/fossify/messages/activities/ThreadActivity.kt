@@ -405,6 +405,10 @@ class ThreadActivity : SimpleActivity() {
     private fun setupOptionsMenu() {
         binding.threadToolbar.setOnMenuItemClickListener { menuItem ->
             if (participants.isEmpty()) return@setOnMenuItemClickListener true
+            if (menuItem.itemId == R.id.open_contact) {
+                openContact()
+                return@setOnMenuItemClickListener true
+            }
             return@setOnMenuItemClickListener handleMenuItemAction(menuItem)
         }
 
@@ -451,7 +455,6 @@ class ThreadActivity : SimpleActivity() {
             R.id.conversation_details -> launchConversationDetails(threadId)
             R.id.add_number_to_contact -> addNumberToContact()
             R.id.copy_number -> copyNumberToClipboard()
-            R.id.open_contact -> openContact()
             R.id.dial_number -> dialNumber()
             R.id.manage_people -> managePeople()
             R.id.mark_as_unread -> markAsUnread()
