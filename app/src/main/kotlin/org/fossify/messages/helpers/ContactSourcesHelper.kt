@@ -47,14 +47,24 @@ class ContactSourcesHelper(private val context: Context) {
     }
 
     /** A group counts as hidden only when every source in it is hidden. */
-    fun isGroupHidden(group: List<ContactSource>, hidden: Set<String>) = group.all { hidden.contains(it.getFullIdentifier()) }
+    fun isGroupHidden(group: List<ContactSource>, hidden: Set<String>) =
+        group.all { hidden.contains(it.getFullIdentifier()) }
 
+    /** Google first, then other synced accounts, then the phone, then SIM cards, then private contacts. */
     private fun ContactSource.sortWeight() = when {
-        type == "com.google" -> 0
-        type == SMT_PRIVATE -> 4
-        type.startsWith("vnd.sec.contact.sim") -> 3
-        type == "vnd.sec.contact.phone" || name.isEmpty() -> 2
-        else -> 1
+        type == "com.google" -> WEIGHT_GOOGLE
+        type == SMT_PRIVATE -> WEIGHT_PRIVATE
+        type.startsWith("vnd.sec.contact.sim") -> WEIGHT_SIM
+        type == "vnd.sec.contact.phone" || name.isEmpty() -> WEIGHT_PHONE
+        else -> WEIGHT_OTHER
+    }
+
+    private companion object {
+        const val WEIGHT_GOOGLE = 0
+        const val WEIGHT_OTHER = 1
+        const val WEIGHT_PHONE = 2
+        const val WEIGHT_SIM = 3
+        const val WEIGHT_PRIVATE = 4
     }
 
     // the stored set defaults to a "." placeholder, which isn't a real source
