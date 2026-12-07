@@ -242,14 +242,14 @@ class SettingsActivity : SimpleActivity() {
     private fun updateContactSourcesSummary() {
         ensureBackgroundThread {
             val helper = ContactSourcesHelper(this)
-            val sources = helper.getAllSources()
+            val groups = helper.getSourceGroups()
             val hidden = helper.getHiddenSources()
-            val shownCount = sources.count { !hidden.contains(it.getFullIdentifier()) }
+            val shownCount = groups.count { !helper.isGroupHidden(it, hidden) }
             runOnUiThread {
-                binding.settingsContactSources.text = if (sources.isEmpty() || shownCount == sources.size) {
+                binding.settingsContactSources.text = if (groups.isEmpty() || shownCount == groups.size) {
                     getString(R.string.contact_sources_all)
                 } else {
-                    getString(R.string.contact_sources_shown, shownCount, sources.size)
+                    getString(R.string.contact_sources_shown, shownCount, groups.size)
                 }
             }
         }
@@ -258,14 +258,14 @@ class SettingsActivity : SimpleActivity() {
     private fun showContactSourcesDialog() {
         ensureBackgroundThread {
             val helper = ContactSourcesHelper(this)
-            val sources = helper.getAllSources()
+            val groups = helper.getSourceGroups()
             val hidden = helper.getHiddenSources()
             runOnUiThread {
                 if (isDestroyed || isFinishing) {
                     return@runOnUiThread
                 }
 
-                if (sources.isEmpty()) {
+                if (groups.isEmpty()) {
                     toast(R.string.contact_sources_none_found)
                     return@runOnUiThread
                 }
@@ -275,10 +275,11 @@ class SettingsActivity : SimpleActivity() {
                     orientation = LinearLayout.VERTICAL
                     setPadding(margin, margin, margin, 0)
                 }
-                val checkboxes = sources.map { source ->
+                // one row per address book, even when Android lists it under several account types
+                val checkboxes = groups.map { group ->
                     MyAppCompatCheckbox(this).apply {
-                        text = source.publicName.ifEmpty { source.name }
-                        isChecked = !hidden.contains(source.getFullIdentifier())
+                        text = helper.getGroupLabel(group)
+                        isChecked = !helper.isGroupHidden(group, hidden)
                         list.addView(this)
                     }
                 }
@@ -287,9 +288,10 @@ class SettingsActivity : SimpleActivity() {
                 val builder = getAlertDialogBuilder()
                     .setPositiveButton(org.fossify.commons.R.string.ok) { _, _ ->
                         // keep sources hidden that aren't listed right now, e.g. a signed-out account
-                        val unlisted = hidden.filter { id -> sources.none { it.getFullIdentifier() == id } }
-                        val newHidden = sources.filterIndexed { index, _ -> !checkboxes[index].isChecked }
-                            .map { it.getFullIdentifier() } + unlisted
+                        val listed = groups.flatten().map { it.getFullIdentifier() }.toSet()
+                        val unlisted = hidden.filter { it !in listed }
+                        val newHidden = groups.filterIndexed { index, _ -> !checkboxes[index].isChecked }
+                            .flatten().map { it.getFullIdentifier() } + unlisted
                         helper.setHiddenSources(newHidden.toSet())
                         updateContactSourcesSummary()
                     }
