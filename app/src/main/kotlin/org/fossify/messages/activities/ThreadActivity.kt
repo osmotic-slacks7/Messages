@@ -129,6 +129,7 @@ import org.fossify.messages.extensions.dialNumber
 import org.fossify.messages.extensions.emptyMessagesRecycleBinForConversation
 import org.fossify.messages.extensions.filterNotInByKey
 import org.fossify.messages.extensions.getAddresses
+import org.fossify.messages.extensions.getContactFromAddress
 import org.fossify.messages.extensions.getDefaultKeyboardHeight
 import org.fossify.messages.extensions.getFileSizeFromUri
 import org.fossify.messages.extensions.getMessages
@@ -153,6 +154,7 @@ import org.fossify.messages.extensions.restoreMessageFromRecycleBin
 import org.fossify.messages.extensions.saveSmsDraft
 import org.fossify.messages.extensions.shouldUnarchive
 import org.fossify.messages.extensions.showWithAnimation
+import org.fossify.messages.extensions.startContactDetailsIntent
 import org.fossify.messages.extensions.subscriptionManagerCompat
 import org.fossify.messages.extensions.toArrayList
 import org.fossify.messages.extensions.toSortedMessages
@@ -396,13 +398,49 @@ class ThreadActivity : SimpleActivity() {
                 participants.size == 1 && participants.first().name == firstPhoneNumber && !isRecycleBin
             findItem(R.id.copy_number).isVisible =
                 participants.size == 1 && !firstPhoneNumber.isNullOrEmpty() && !isRecycleBin
+            findItem(R.id.open_contact).isVisible = canOpenContact()
         }
     }
 
     private fun setupOptionsMenu() {
         binding.threadToolbar.setOnMenuItemClickListener { menuItem ->
             if (participants.isEmpty()) return@setOnMenuItemClickListener true
+            if (menuItem.itemId == R.id.open_contact) {
+                openContact()
+                return@setOnMenuItemClickListener true
+            }
             return@setOnMenuItemClickListener handleMenuItemAction(menuItem)
+        }
+
+        // tapping the name in the header opens the contact card (1:1 with a saved contact)
+        // or the conversation details otherwise
+        binding.threadToolbar.setOnClickListener {
+            when {
+                canOpenContact() -> openContact()
+                conversation != null && !isRecycleBin && participants.isNotEmpty() ->
+                    launchConversationDetails(threadId)
+            }
+        }
+    }
+
+    private fun canOpenContact(): Boolean {
+        if (participants.size != 1 || isRecycleBin || isSpecialNumber()) return false
+        val participant = participants.first()
+        val firstPhoneNumber = participant.phoneNumbers.firstOrNull()?.value ?: return false
+        return participant.name != firstPhoneNumber
+    }
+
+    private fun openContact() {
+        val phoneNumber = participants.firstOrNull()?.phoneNumbers?.firstOrNull()?.normalizedNumber
+        if (phoneNumber.isNullOrEmpty()) return
+        getContactFromAddress(phoneNumber) { contact ->
+            runOnUiThread {
+                if (contact != null) {
+                    startContactDetailsIntent(contact)
+                } else {
+                    toast(R.string.contact_not_found)
+                }
+            }
         }
     }
 
