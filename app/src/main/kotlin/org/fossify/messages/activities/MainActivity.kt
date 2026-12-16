@@ -13,6 +13,7 @@ import android.text.TextUtils
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.recyclerview.widget.ItemTouchHelper
 import com.google.android.material.snackbar.Snackbar
+import org.fossify.commons.dialogs.ConfirmationDialog
 import org.fossify.commons.dialogs.PermissionRequiredDialog
 import org.fossify.commons.extensions.adjustAlpha
 import org.fossify.commons.extensions.appLaunched
@@ -463,14 +464,22 @@ class MainActivity : SimpleActivity() {
             onSwiped = { position ->
                 val adapter = getOrCreateConversationsAdapter()
                 val conversation = adapter.currentList.getOrNull(position)
-                if (conversation == null) {
-                    adapter.notifyItemChanged(position)
-                } else {
-                    swipeDeleteConversation(conversation)
+                // put the row back right away; it only goes once the user confirms
+                adapter.notifyItemChanged(position)
+                if (conversation != null) {
+                    askConfirmSwipeDelete(conversation)
                 }
             }
         )
         ItemTouchHelper(callback).attachToRecyclerView(binding.conversationsList)
+    }
+
+    private fun askConfirmSwipeDelete(conversation: Conversation) {
+        val items = resources.getQuantityString(R.plurals.delete_conversations, 1, 1)
+        val question = String.format(getString(org.fossify.commons.R.string.deletion_confirmation), items)
+        ConfirmationDialog(this, question) {
+            swipeDeleteConversation(conversation)
+        }
     }
 
     private fun swipeDeleteConversation(conversation: Conversation) {
