@@ -13,7 +13,6 @@ import android.text.TextUtils
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.recyclerview.widget.ItemTouchHelper
 import com.google.android.material.snackbar.Snackbar
-import org.fossify.commons.dialogs.ConfirmationDialog
 import org.fossify.commons.dialogs.PermissionRequiredDialog
 import org.fossify.commons.extensions.adjustAlpha
 import org.fossify.commons.extensions.appLaunched
@@ -62,6 +61,7 @@ import org.fossify.messages.extensions.checkAndDeleteOldRecycleBinMessages
 import org.fossify.messages.extensions.clearAllMessagesIfNeeded
 import org.fossify.messages.extensions.clearExpiredScheduledMessages
 import org.fossify.messages.extensions.config
+import org.fossify.messages.extensions.confirmDeleteConversation
 import org.fossify.messages.extensions.conversationsDB
 import org.fossify.messages.extensions.deleteConversation
 import org.fossify.messages.extensions.getConversations
@@ -466,20 +466,10 @@ class MainActivity : SimpleActivity() {
                 val conversation = adapter.currentList.getOrNull(position)
                 // put the row back right away; it only goes once the user confirms
                 adapter.notifyItemChanged(position)
-                if (conversation != null) {
-                    askConfirmSwipeDelete(conversation)
-                }
+                conversation?.let { confirmDeleteConversation { swipeDeleteConversation(it) } }
             }
         )
         ItemTouchHelper(callback).attachToRecyclerView(binding.conversationsList)
-    }
-
-    private fun askConfirmSwipeDelete(conversation: Conversation) {
-        val items = resources.getQuantityString(R.plurals.delete_conversations, 1, 1)
-        val question = String.format(getString(org.fossify.commons.R.string.deletion_confirmation), items)
-        ConfirmationDialog(this, question) {
-            swipeDeleteConversation(conversation)
-        }
     }
 
     private fun swipeDeleteConversation(conversation: Conversation) {

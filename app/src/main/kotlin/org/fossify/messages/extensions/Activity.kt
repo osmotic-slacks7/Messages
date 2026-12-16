@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.ContactsContract
 import org.fossify.commons.activities.BaseSimpleActivity
+import org.fossify.commons.dialogs.ConfirmationDialog
 import org.fossify.commons.extensions.getMimeType
 import org.fossify.commons.extensions.hideKeyboard
 import org.fossify.commons.extensions.isPackageInstalled
@@ -19,6 +20,7 @@ import org.fossify.commons.helpers.PERMISSION_CALL_PHONE
 import org.fossify.commons.helpers.SimpleContactsHelper
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.models.SimpleContact
+import org.fossify.messages.R
 import org.fossify.messages.activities.ConversationDetailsActivity
 import org.fossify.messages.helpers.THREAD_ID
 import java.util.Locale
@@ -115,4 +117,11 @@ fun Activity.launchConversationDetails(threadId: Long) {
         putExtra(THREAD_ID, threadId)
         startActivity(this)
     }
+}
+
+/** Asks "Are you sure you want to delete 1 conversation?" and runs [callback] on Yes. */
+fun Activity.confirmDeleteConversation(callback: () -> Unit) {
+    val items = resources.getQuantityString(R.plurals.delete_conversations, 1, 1)
+    val question = String.format(getString(org.fossify.commons.R.string.deletion_confirmation), items)
+    ConfirmationDialog(this, question, callback = callback)
 }
