@@ -61,6 +61,7 @@ import org.fossify.messages.extensions.checkAndDeleteOldRecycleBinMessages
 import org.fossify.messages.extensions.clearAllMessagesIfNeeded
 import org.fossify.messages.extensions.clearExpiredScheduledMessages
 import org.fossify.messages.extensions.config
+import org.fossify.messages.extensions.confirmDeleteConversation
 import org.fossify.messages.extensions.conversationsDB
 import org.fossify.messages.extensions.deleteConversation
 import org.fossify.messages.extensions.getConversations
@@ -463,11 +464,9 @@ class MainActivity : SimpleActivity() {
             onSwiped = { position ->
                 val adapter = getOrCreateConversationsAdapter()
                 val conversation = adapter.currentList.getOrNull(position)
-                if (conversation == null) {
-                    adapter.notifyItemChanged(position)
-                } else {
-                    swipeDeleteConversation(conversation)
-                }
+                // put the row back right away; it only goes once the user confirms
+                adapter.notifyItemChanged(position)
+                conversation?.let { confirmDeleteConversation { swipeDeleteConversation(it) } }
             }
         )
         ItemTouchHelper(callback).attachToRecyclerView(binding.conversationsList)
